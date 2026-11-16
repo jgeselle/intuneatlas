@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { dump, load } from "js-yaml";
-import { ANNOTATIONS_FILE, isExportedPolicy } from "./loader.js";
+import { ANNOTATIONS_FILE, isDay, isExportedPolicy } from "./loader.js";
 
 /** One file of an uploaded baseline: where it sat inside the chosen folder, and its bytes. */
 export interface UploadedFile {
@@ -13,8 +13,18 @@ export interface UploadedFile {
 export interface AddPackInput {
   /** Who publishes it — the first folder level, e.g. "oib". */
   source: string;
-  /** Which baseline and version — the second level, e.g. "windows-v4.0". */
+  /**
+   * Which baseline of the source this is a release of, e.g. "windows". With
+   * it, `version` is the release's own version string ("4.0.1"), the pack's
+   * folder is made of both ("windows-4.0.1"), and baseline.yml records the
+   * release so it can be held against the one before it. Without it,
+   * `version` is the whole second folder level ("windows-v4.0") and the
+   * pack is no release of anything.
+   */
+  baseline?: string;
   version: string;
+  /** The release date, YYYY-MM-DD — today when not given. Only with `baseline`. */
+  released?: string;
   /** Display name, written to baseline.yml. */
   name?: string;
   files: UploadedFile[];
@@ -74,7 +84,10 @@ function packDir(root: string, pack: string): string {
  * Returns the new pack's path ("source/version").
  */
 export async function addPack(root: string, input: AddPackInput): Promise<string> {
-  const pack = `${slug(input.source, "Source")}/${slug(input.version, "Name and version")}`;
+  const release = input.baseline !== undefined ? releaseFields(input) : undefined;
+  const pack = release
+    ? `${slug(input.source, "Source")}/${slug(release.baseline, "Baseline")}-${slug(release.version, "Version")}`
+    : `${slug(input.source, "Source")}/${slug(input.version, "Name and version")}`;
   const dir = packDir(root, pack);
   if (existsSync(dir)) throw new BaselineInputError(`A baseline "${pack}" already exists. Remove it first, or use a different name and version.`);
   if (!Array.isArray(input.files) || input.files.length === 0) throw new BaselineInputError("No files were uploaded.");
@@ -108,7 +121,21 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
     await writeFile(target, bytes);
   }
   if (input.name?.trim()) await renamePack(root, pack, input.name);
+  if (release) await writeAnnotationFields(dir, release);
   return pack;
+}
+
+/** The release an added pack is, checked: a baseline, a version and a real date. */
+function releaseFields(input: AddPackInput): { baseline: string; version: string; released: string } {
+  const baseline = String(input.baseline ?? "").trim();
+  const version = String(input.version ?? "").trim();
+  if (!baseline) throw new BaselineInputError("Baseline is required.");
+  if (!version) throw new BaselineInputError("Version is required.");
+  if (baseline.length > 60) throw new BaselineInputError("The baseline is too long (60 characters at most).");
+  if (version.length > 40) throw new BaselineInputError("The version is too long (40 characters at most).");
+  const released = input.released === undefined || input.released === "" ? new Date().toISOString().slice(0, 10) : String(input.released).trim();
+  if (!isDay(released)) throw new BaselineInputError("The release date must be a date written as YYYY-MM-DD.");
+  return { baseline, version, released };
 }
 
 /**
@@ -123,14 +150,27 @@ export async function renamePack(root: string, pack: string, name: string): Prom
   if (!trimmed) throw new BaselineInputError("A name is required.");
   if (trimmed.length > 120) throw new BaselineInputError("The name is too long (120 characters at most).");
 
+  await writeAnnotationFields(dir, { name: trimmed });
+}
+
+/**
+ * Sets top-level fields of a pack's baseline.yml, creating the file if
+ * there is none, keeping every other field and the setting annotations
+ * as they are, in front of them. (Comments in a hand-edited baseline.yml
+ * don't survive the rewrite.) Strings are written quoted where YAML would
+ * otherwise read them as something else — a version "4.0" stays "4.0".
+ */
+async function writeAnnotationFields(dir: string, fields: Record<string, string>): Promise<void> {
   const file = join(dir, ANNOTATIONS_FILE);
   let existing: Record<string, unknown> = {};
   if (existsSync(file)) {
     const parsed = load(await readFile(file, "utf8"));
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) existing = parsed as Record<string, unknown>;
   }
-  const { name: _old, ...rest } = existing;
-  await writeFile(file, dump({ name: trimmed, ...rest }, { lineWidth: 100 }), "utf8");
+  const rest = Object.fromEntries(Object.entries(existing).filter(([key]) => !(key in fields)));
+  const order = ["name", "baseline", "version", "released"];
+  const ordered = Object.fromEntries(order.filter((key) => key in fields || key in rest).map((key) => [key, key in fields ? fields[key] : rest[key]]));
+  await writeFile(file, dump({ ...ordered, ...rest }, { lineWidth: 100 }), "utf8");
 }
 
 /** Deletes the baseline's folder — and its source folder too, if that leaves it empty. */

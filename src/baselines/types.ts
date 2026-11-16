@@ -25,6 +25,21 @@ export type CompareMode = "exact" | "atMost" | "atLeast";
  * lives beside the policies in the pack's `baseline.yml`, keyed by
  * definition id (see loader.ts). It never changes the stored value.
  */
+/**
+ * Which release of which baseline a pack is, from its baseline.yml: the
+ * baseline it belongs to (its line, e.g. "windows" under the source
+ * "oib"), the publisher's own version string, and the release date.
+ * Releases of one line are put in order by date, never by their version
+ * strings — publishers number them every which way — but the version is
+ * what people know a release by, so it is always what is shown.
+ */
+export interface BaselineRelease {
+  baseline: string;
+  version: string;
+  /** YYYY-MM-DD. */
+  released: string;
+}
+
 export interface BaselineRule {
   id: string;
   /** The pack it belongs to — its folder's first two path segments, e.g. "oib/windows-v4.0". */
@@ -41,4 +56,6 @@ export interface BaselineRule {
   severity?: Severity;
   rationale?: string;
   reference?: string;
+  /** Set when the pack's baseline.yml says which release of which baseline it is. */
+  release?: BaselineRelease;
 }

@@ -286,3 +286,37 @@ test("loadBaselines: the tenant-wide compliance settings, saved as Graph returns
     },
   );
 });
+
+test("loadBaselines: baseline.yml can say which release of which baseline a pack is", async () => {
+  await withTempDir(
+    {
+      // Unquoted, YAML reads the version as a number and the date as a date: both still come out as text.
+      "oib/windows-4.0.1/baseline.yml": "name: OIB Windows 4.0.1\nbaseline: windows\nversion: 4.1\nreleased: 2026-11-05\n",
+      "oib/windows-4.0.1/p.json": exportedPolicy("P", [choiceInstance("a", "1")]),
+      // Without a version of its own, a release goes by its folder name.
+      "oib/windows-next/baseline.yml": "baseline: windows\nreleased: '2026-12-01'\n",
+      "oib/windows-next/p.json": exportedPolicy("P", [choiceInstance("a", "1")]),
+      // Without a date, it is no release.
+      "oib/windows-undated/baseline.yml": "baseline: windows\nversion: '5'\n",
+      "oib/windows-undated/p.json": exportedPolicy("P", [choiceInstance("a", "1")]),
+    },
+    async (dir) => {
+      const byPack = new Map((await loadBaselines(dir)).map((rule) => [rule.pack, rule.release]));
+      assert.deepEqual(byPack.get("oib/windows-4.0.1"), { baseline: "windows", version: "4.1", released: "2026-11-05" });
+      assert.deepEqual(byPack.get("oib/windows-next"), { baseline: "windows", version: "windows-next", released: "2026-12-01" });
+      assert.equal(byPack.get("oib/windows-undated"), undefined);
+    },
+  );
+});
+
+test("loadBaselines: a release date that isn't a real day is refused", async () => {
+  await withTempDir(
+    {
+      "oib/w/baseline.yml": "baseline: windows\nreleased: '2026-02-30'\n",
+      "oib/w/p.json": exportedPolicy("P", [choiceInstance("a", "1")]),
+    },
+    async (dir) => {
+      await assert.rejects(loadBaselines(dir), /released must be a date written as YYYY-MM-DD/);
+    },
+  );
+});

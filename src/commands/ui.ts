@@ -8,6 +8,8 @@ import { baselineDirs, loadBaselines, userBaselinesDir } from "../baselines/load
 import { scopeToGroup } from "../scan/scope.js";
 import { addPack, removePack, renamePack } from "../baselines/manage.js";
 import { listBaselinePacks, type BaselinePack } from "../baselines/packs.js";
+import { baselineReleaseChanges } from "../knowledge/baselineReleases.js";
+import type { SettingSchema } from "../scan/types.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport, type ScanReport } from "../scan/report.js";
 import { LOOPBACK_HOSTS, startServer } from "../server/staticServer.js";
 import type { StageChangeRequestBody, UpdateChangeRequestBody } from "../server/types.js";
@@ -87,6 +89,8 @@ export async function runUi(options: UiOptions): Promise<void> {
     onScopeReport: (report, groupId) => scopeToGroup(report as RawEnrichedReport, groupId),
     onHistoryRequest: (settingKey) => getSettingHistory(tenantId, settingKey),
     onRecentHistory: (query) => ({ events: getRecentHistory(tenantId, query), counts: countRecentHistory(tenantId, query) }),
+    onReleasesRequest: async (definitionId, report) =>
+      baselineReleaseChanges(await loadBaselines(baselineDirs(baselinePath)), definitionId, schemasFor(report as RawEnrichedReport | null, definitionId)),
     // With --baseline the baselines come from a folder of the operator's choosing; that isn't the app's to write to.
     ...(baselinePath
       ? {}
@@ -179,6 +183,13 @@ async function runViewerTriggeredScan(tenantId: string, graphToken: string, base
  * attaches the full discovered pack list too so the picker always has
  * something to show regardless of what's currently selected.
  */
+/** What the report knows of one setting's names and labels: the scan's own, and those looked up for the baselines. */
+function schemasFor(report: RawEnrichedReport | null, definitionId: string): Record<string, SettingSchema> {
+  const schemas: Record<string, SettingSchema> = { ...report?.baselineDefinitions?.schemas };
+  for (const entry of report?.settings ?? []) if (entry.definitionId === definitionId) Object.assign(schemas, entry.schemas);
+  return schemas;
+}
+
 /** The report and its notes as far as a viewer's Intune role reaches (see scan/visibility.ts). */
 function narrowForViewer(report: RawEnrichedReport, visible: ReadonlyMap<string, string>): RawEnrichedReport {
   const narrowed = restrictToPolicies(report, visible as ReadonlyMap<string, never>, report.groups);

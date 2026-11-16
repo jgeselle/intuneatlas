@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { FolderOpen, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
-import { PageSubtitle, Empty } from "../components/bits.js";
+import { PageSubtitle, Empty, dayLabel } from "../components/bits.js";
 import { platformLabel } from "../lib/format.js";
 import type { BaselinePack, Scope, Session, SettingIndexEntry } from "../types.js";
 import { allows } from "../lib/permissions.js";
@@ -8,7 +8,11 @@ import { allows } from "../lib/permissions.js";
 /** A baseline being added, with its files read — see AddPackInput in src/baselines/manage.ts. */
 export interface NewBaseline {
   source: string;
+  /** The baseline it is a release of, e.g. "windows". */
+  baseline: string;
   version: string;
+  /** YYYY-MM-DD. */
+  released: string;
   name: string;
   files: Array<{ path: string; contentBase64: string }>;
 }
@@ -57,9 +61,17 @@ function readAsBase64(file: File): Promise<string> {
  * at the top, if there is one. Scripts, docs and everything else stay on
  * the user's disk — the server would only discard them.
  */
-function AddBaseline({ onAdd }: { onAdd: (input: NewBaseline) => Promise<boolean> }) {
+/** Today as YYYY-MM-DD, in the reader's own time zone — what a date field shows as today. */
+function today(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
+function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: NewBaseline) => Promise<boolean> }) {
   const [source, setSource] = useState("");
+  const [baseline, setBaseline] = useState("");
   const [version, setVersion] = useState("");
+  const [released, setReleased] = useState(today);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<{ folder: string; files: Array<{ file: File; path: string }>; skipped: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,8 +86,11 @@ function AddBaseline({ onAdd }: { onAdd: (input: NewBaseline) => Promise<boolean
     const kept = files.filter(({ path }) => /\.json$/i.test(path) || path === "baseline.yml");
     const folder = files[0]?.file.webkitRelativePath?.split("/")[0] ?? "";
     setPicked({ folder, files: kept, skipped: files.length - kept.length });
-    if (!version && folder) setVersion(folder);
   }
+
+  // The baselines already under this source, offered as you type: a new release of one of them joins its line.
+  const sourceFolder = source.trim().toLowerCase().replace(/\s+/g, "-");
+  const known = Array.from(new Set(packs.filter((p) => p.release && p.path.split("/")[0] === sourceFolder).map((p) => p.release!.baseline)));
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -83,10 +98,12 @@ function AddBaseline({ onAdd }: { onAdd: (input: NewBaseline) => Promise<boolean
     setBusy(true);
     try {
       const files = await Promise.all(picked.files.map(async ({ file, path }) => ({ path, contentBase64: await readAsBase64(file) })));
-      const added = await onAdd({ source, version, name, files });
+      const added = await onAdd({ source, baseline, version, released, name, files });
       if (added) {
         setSource("");
+        setBaseline("");
         setVersion("");
+        setReleased(today());
         setName("");
         setPicked(null);
         if (inputRef.current) inputRef.current.value = "";
@@ -120,22 +137,39 @@ function AddBaseline({ onAdd }: { onAdd: (input: NewBaseline) => Promise<boolean
         )}
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <label className="block">
           <span className="text-xs font-medium text-stone-500">Source</span>
           <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="oib" className={FIELD + " mt-1"} />
         </label>
         <label className="block">
-          <span className="text-xs font-medium text-stone-500">Name and version</span>
-          <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="windows-v4.0" className={FIELD + " mt-1"} />
+          <span className="text-xs font-medium text-stone-500">Baseline</span>
+          <input value={baseline} onChange={(e) => setBaseline(e.target.value)} placeholder="windows" list="known-baselines" className={FIELD + " mt-1"} />
+          <datalist id="known-baselines">
+            {known.map((b) => (
+              <option key={b} value={b} />
+            ))}
+          </datalist>
         </label>
         <label className="block">
+          <span className="text-xs font-medium text-stone-500">Version</span>
+          <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="4.0.1" className={FIELD + " mt-1"} />
+        </label>
+        <label className="block">
+          <span className="text-xs font-medium text-stone-500">Released</span>
+          <input type="date" value={released} onChange={(e) => setReleased(e.target.value)} className={FIELD + " mt-1"} />
+        </label>
+        <label className="block sm:col-span-4">
           <span className="text-xs font-medium text-stone-500">Display name (optional)</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Open Intune Baseline – Windows v4.0" className={FIELD + " mt-1"} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Open Intune Baseline – Windows 4.0.1" className={FIELD + " mt-1"} />
         </label>
       </div>
 
-      <button type="submit" disabled={busy || !picked || picked.files.length === 0 || !source.trim() || !version.trim()} className={PRIMARY + " mt-3"}>
+      <button
+        type="submit"
+        disabled={busy || !picked || picked.files.length === 0 || !source.trim() || !baseline.trim() || !version.trim() || !released}
+        className={PRIMARY + " mt-3"}
+      >
         <Plus className="h-3.5 w-3.5" />
         {busy ? "Adding" : "Add baseline"}
       </button>
@@ -198,6 +232,15 @@ function PackCard({ pack, active, counts, canManage, onToggle, onRename, onRemov
           )}
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500">
             <code className="font-mono text-stone-600">{pack.path}</code>
+            {pack.release && (
+              <>
+                <span>·</span>
+                <span>
+                  Version <span className="tabular-nums">{pack.release.version}</span>, released{" "}
+                  <time dateTime={pack.release.released}>{dayLabel(pack.release.released)}</time>
+                </span>
+              </>
+            )}
             <span>·</span>
             <span className="tabular-nums">
               {pack.policyCount} {pack.policyCount === 1 ? "policy" : "policies"}
@@ -314,7 +357,7 @@ function Baselines({ packs, activePacks, settingIndex, folder, viewer, onUpdateS
         </PageSubtitle>
       </header>
 
-      {canManage && onAdd && <AddBaseline onAdd={onAdd} />}
+      {canManage && onAdd && <AddBaseline packs={packs} onAdd={onAdd} />}
 
       {unnamed > 0 && (
         <p className="rounded-md border border-stone-200 bg-stone-50 p-3 text-xs leading-relaxed text-stone-600">

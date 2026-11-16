@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { WarningCircle, CheckCircle, MinusCircle } from "@phosphor-icons/react";
 import { DrawerShell } from "./DrawerShell.js";
 import { RemindersSection, type ReminderInput } from "./Reminders.js";
-import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, ValueDisplay, Empty } from "./bits.js";
+import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, ValueDisplay, Empty } from "./bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
 import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting } from "../lib/format.js";
 import { rangeLabel } from "../lib/schema.js";
 import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
-import type { BaselineCheck, Change, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
+import type { BaselineCheck, BaselineReleaseChange, Change, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
 import { allows } from "../lib/permissions.js";
 
 type Schemas = Record<string, SettingSchema> | undefined;
@@ -489,6 +489,22 @@ function SettingDrawer({ entry, notes, reminders = [], onAddReminder, onComplete
       stale = true;
     };
   }, [entry.key, entry.state, scannedAt]);
+  // What baselines' releases changed about it — read from the baselines, so asked for once per setting.
+  const [releases, setReleases] = useState<BaselineReleaseChange[] | undefined>(undefined);
+  useEffect(() => {
+    setReleases(undefined);
+    if (!entry.definitionId) return;
+    let stale = false;
+    fetch("/api/releases?definition=" + encodeURIComponent(entry.definitionId))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { changes?: BaselineReleaseChange[] } | null) => {
+        if (!stale && body) setReleases(body.changes ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [entry.definitionId]);
   const recs = entry.recs;
   const checks = entry.checks ?? [];
   const schemas = entry.schemas;
@@ -680,6 +696,7 @@ function SettingDrawer({ entry, notes, reminders = [], onAddReminder, onComplete
       )}
       <NotesSection notes={notes} onAdd={onAddNote} onDelete={onDeleteNote} readOnly={!canNote} viewer={viewer} />
 
+      <BaselineReleaseList changes={releases} />
       <HistoryList events={history} />
     </DrawerShell>
   );

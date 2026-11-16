@@ -151,3 +151,44 @@ test("removePack: deletes exactly that baseline, tidies an emptied source folder
     assert.equal(existsSync(root), true);
   });
 });
+
+test("addPack: with a baseline, the pack is a release — its folder made of baseline and version, the release kept in baseline.yml", async () => {
+  await withRoot(async (root) => {
+    const pack = await addPack(root, {
+      source: "OIB",
+      baseline: "Windows",
+      version: "4.0",
+      released: "2026-09-30",
+      name: "OIB Windows 4.0",
+      files: [{ path: "SettingsCatalog/defender.json", contentBase64: policy("Defender", "tamper") }],
+    });
+    assert.equal(pack, "oib/windows-4.0");
+    const yml = await readFile(join(root, "oib/windows-4.0/baseline.yml"), "utf8");
+    assert.match(yml, /^name: OIB Windows 4\.0\nbaseline: Windows\nversion: '4\.0'\nreleased: '2026-09-30'\n/, "the version stays 4.0, not the number 4");
+    const [rule] = await loadBaselines(root);
+    assert.deepEqual(rule.release, { baseline: "Windows", version: "4.0", released: "2026-09-30" });
+  });
+});
+
+test("addPack: a release without a date is released today; a date that isn't one, or no version, is refused", async () => {
+  await withRoot(async (root) => {
+    const files = [{ path: "p.json", contentBase64: policy("P", "a") }];
+    await addPack(root, { source: "s", baseline: "b", version: "1", files });
+    const [rule] = await loadBaselines(root);
+    assert.equal(rule.release?.released, new Date().toISOString().slice(0, 10));
+
+    await assert.rejects(addPack(root, { source: "s", baseline: "b", version: "2", released: "5 Nov 2026", files }), BaselineInputError);
+    await assert.rejects(addPack(root, { source: "s", baseline: "b", version: " ", files }), /Version is required/);
+    await assert.rejects(addPack(root, { source: "s", baseline: " ", version: "3", files }), /Baseline is required/);
+  });
+});
+
+test("renamePack: keeps the release in baseline.yml", async () => {
+  await withRoot(async (root) => {
+    const pack = await addPack(root, { source: "s", baseline: "b", version: "1.0", released: "2026-01-01", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
+    await renamePack(root, pack, "New name");
+    const [rule] = await loadBaselines(root);
+    assert.equal(rule.source, "New name");
+    assert.deepEqual(rule.release, { baseline: "b", version: "1.0", released: "2026-01-01" });
+  });
+});

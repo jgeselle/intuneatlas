@@ -9,7 +9,7 @@ import { complianceSettingsOf, complianceTypeOf, TENANT_COMPLIANCE_PLATFORM, ten
 import { rawNode, type GraphSettingInstance } from "../scan/settingValue.js";
 import { platformFromODataType } from "../scan/simplePolicy.js";
 import type { SettingValueNode } from "../scan/types.js";
-import type { BaselineRule, CompareMode, Severity } from "./types.js";
+import type { BaselineRelease, BaselineRule, CompareMode, Severity } from "./types.js";
 
 /** Baselines that ship with the app — replaced wholesale by every update. */
 export function bundledBaselinesDir(): string {
@@ -46,6 +46,10 @@ interface SettingAnnotation {
 
 interface PackAnnotations {
   name?: string;
+  /** Which release of which baseline the pack is (see releaseOf). */
+  baseline?: string;
+  version?: string;
+  released?: string;
   settings: Record<string, SettingAnnotation>;
 }
 
@@ -77,8 +81,9 @@ interface BaselinePolicy {
  *   docs, other policy types) is skipped: a real baseline download is
  *   dropped in whole, not curated.
  * - optionally one `baseline.yml` at the pack's root, with a display
- *   `name` and per-setting annotations under `settings:`, keyed by
- *   definition id — severity, rationale, reference, compare, ignore.
+ *   `name`; which release it is (`baseline`, `version`, `released`); and
+ *   per-setting annotations under `settings:`, keyed by definition id —
+ *   severity, rationale, reference, compare, ignore.
  *
  * A directory that doesn't exist is fine (the user's folder usually
  * doesn't until they add something).
@@ -147,6 +152,7 @@ async function parseFiles(
     if (!policy) continue;
     const pack = packOf(file);
     const packAnnotations = annotations.get(pack);
+    const release = releaseOf(pack, packAnnotations);
     const policyName = policy.name ?? basename(file).replace(/\.json$/i, "");
 
     for (const { definitionId, expected } of policy.settings) {
@@ -164,10 +170,22 @@ async function parseFiles(
         ...(annotation.severity ? { severity: annotation.severity } : {}),
         ...(annotation.rationale ? { rationale: annotation.rationale } : {}),
         ...(annotation.reference ? { reference: annotation.reference } : {}),
+        ...(release ? { release } : {}),
       });
     }
   }
   return rules;
+}
+
+/**
+ * The release a pack is, when its baseline.yml names the baseline it
+ * belongs to and the day it was released. Without a version of its own it
+ * goes by its folder name. Without either of the other two it is no
+ * release: there is nothing to put it in order with.
+ */
+function releaseOf(pack: string, annotations: PackAnnotations | undefined): BaselineRelease | undefined {
+  if (!annotations?.baseline || !annotations.released) return undefined;
+  return { baseline: annotations.baseline, version: annotations.version ?? pack.split("/").at(-1) ?? pack, released: annotations.released };
 }
 
 /**
@@ -270,13 +288,22 @@ async function readAnnotations(file: string): Promise<PackAnnotations> {
   if (typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`${file}: expected a mapping with optional "name" and "settings".`);
   }
-  const { name, settings } = parsed as { name?: unknown; settings?: unknown };
+  const { name, settings, baseline, version, released } = parsed as { name?: unknown; settings?: unknown; baseline?: unknown; version?: unknown; released?: unknown };
   if (settings !== undefined && (settings === null || typeof settings !== "object" || Array.isArray(settings))) {
     throw new Error(`${file}: "settings" must map setting definition ids to their annotations.`);
   }
 
   const result: PackAnnotations = { settings: {} };
   if (typeof name === "string" && name.trim()) result.name = name.trim();
+  if (typeof baseline === "string" && baseline.trim()) result.baseline = baseline.trim();
+  // YAML reads an unquoted 4.0 as the number 4; quoting it keeps the ".0" (manage.ts always does).
+  if ((typeof version === "string" && version.trim()) || typeof version === "number") result.version = String(version).trim();
+  if (released !== undefined && released !== null) {
+    // YAML reads an unquoted 2026-11-05 as a date, a quoted one as text: either is fine.
+    const day = released instanceof Date ? released.toISOString().slice(0, 10) : String(released).trim();
+    if (!isDay(day)) throw new Error(`${file}: released must be a date written as YYYY-MM-DD (got "${String(released)}").`);
+    result.released = day;
+  }
   for (const [definitionId, raw] of Object.entries((settings ?? {}) as Record<string, unknown>)) {
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error(`${file}: settings.${definitionId} must be a mapping.`);
@@ -297,6 +324,13 @@ async function readAnnotations(file: string): Promise<PackAnnotations> {
     };
   }
   return result;
+}
+
+/** Whether text is a real calendar day written as YYYY-MM-DD. */
+export function isDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(text + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
 }
 
 async function findFiles(dir: string): Promise<string[]> {

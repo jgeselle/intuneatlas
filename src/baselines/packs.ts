@@ -1,4 +1,4 @@
-import type { BaselineRule } from "./types.js";
+import type { BaselineRelease, BaselineRule } from "./types.js";
 
 export interface BaselinePack {
   /** e.g. "cis/windows-11-benchmark-l1" — the identifier used in a selection (see src/storage/baselineSelections.ts). */
@@ -11,6 +11,8 @@ export interface BaselinePack {
   /** How many exported policies it's made of, and how many settings they hold between them. */
   policyCount: number;
   ruleCount: number;
+  /** Which release of which baseline it is, when its baseline.yml says so. */
+  release?: BaselineRelease;
   /** Whether it lives in the user's own baselines folder, where it can be renamed and removed from the UI. */
   editable?: boolean;
 }
@@ -32,6 +34,7 @@ export function listBaselinePacks(rules: BaselineRule[]): BaselinePack[] {
       platforms: Array.from(new Set(groupRules.map((r) => r.platform))),
       policyCount: new Set(groupRules.map((r) => r.policyName)).size,
       ruleCount: groupRules.length,
+      ...(groupRules[0].release ? { release: groupRules[0].release } : {}),
     }))
     .sort((a, b) => a.sourceLabel.localeCompare(b.sourceLabel) || a.name.localeCompare(b.name));
 }

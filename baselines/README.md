@@ -55,3 +55,22 @@ settings:
   device_vendor_msft_policy_config_experience_allowcortana:
     ignore: true           # leave this setting out of the baseline
 ```
+
+## Releases
+
+A baseline is usually published again and again — Windows v4.0, then
+v4.0.1. Three more fields in `baseline.yml` say which release a pack is:
+
+```yaml
+baseline: windows        # the baseline it is a release of, within its source
+version: "4.0.1"         # the publisher's own version, quoted so 4.0 stays 4.0
+released: 2026-11-05     # YYYY-MM-DD
+```
+
+Packs under the same source with the same `baseline` are releases of one
+baseline. They are put in order by `released`, never by their version
+strings, and each is compared with the one before it: a setting's panel
+then shows what each release changed about it. The version is what is
+shown. A pack needs `baseline` and `released` to be a release; without a
+`version` it goes by its folder name. Adding a baseline from the web UI
+fills in all three.

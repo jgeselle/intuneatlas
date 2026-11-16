@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { renderToString } from "react-dom/server";
 import { buildSettingIndex } from "../../src/scan/index.js";
 import type { RawPolicy } from "../../src/scan/types.js";
+import { BaselineReleaseList } from "../src/components/bits.js";
 import { SettingDrawer } from "../src/components/SettingDrawer.js";
 import { ConnectScreen } from "../src/ConnectScreen.js";
 import { NoRoleScreen } from "../src/NoRoleScreen.js";
@@ -126,7 +127,10 @@ test("the enrollment list and the baselines page render", () => {
   const baselines = (viewer: Session) =>
     renderToString(
       <Baselines
-        packs={[{ path: "house/v1", sourceLabel: "House", name: "House baseline", platforms: ["windows10"], policyCount: 1, ruleCount: 1, editable: true }]}
+        packs={[
+          { path: "house/v1", sourceLabel: "House", name: "House baseline", platforms: ["windows10"], policyCount: 1, ruleCount: 1, editable: true },
+          { path: "oib/windows-4.0.1", sourceLabel: "Oib", name: "OIB Windows", platforms: ["windows10"], policyCount: 1, ruleCount: 1, release: { baseline: "windows", version: "4.0.1", released: "2026-11-05" } },
+        ]}
         activePacks={null}
         settingIndex={[entry]}
         folder="/baselines"
@@ -139,6 +143,23 @@ test("the enrollment list and the baselines page render", () => {
     );
   assert.match(baselines(as("admin")), /Add a baseline/);
   assert.doesNotMatch(baselines(as("contributor")), /Add a baseline/);
+  assert.match(baselines(as("viewer")), /Version <span[^>]*>4\.0\.1<\/span>, released/, "a release shows the publisher's version");
+});
+
+test("a setting's baseline releases show each change with its version, and nothing when there is none", () => {
+  const html = renderToString(
+    <BaselineReleaseList
+      changes={[
+        { pack: "oib/windows-4.0.1", name: "OIB Windows 4.0.1", version: "4.0.1", released: "2026-11-05", previousVersion: "4.0", kind: "changed", from: "Administrator protection", to: "Legacy Admin Approval Mode" },
+        { pack: "oib/windows-4.0", name: "OIB Windows 4.0", version: "4.0", released: "2026-09-30", previousVersion: "3.8", kind: "added", to: "On" },
+      ]}
+    />,
+  );
+  assert.match(html, /Baseline releases/);
+  assert.match(html, /Legacy Admin Approval Mode/);
+  assert.match(html, /Added to the baseline/);
+  assert.match(html, /4\.0\.1<\/span>, after <span[^>]*>4\.0</);
+  assert.equal(renderToString(<BaselineReleaseList changes={[]} />), "");
 });
 
 test("the changes page offers pushing and reviewing to an Admin only", () => {

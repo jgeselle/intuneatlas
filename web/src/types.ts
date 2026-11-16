@@ -7,12 +7,13 @@ import type { ViewerReport } from "../../src/commands/ui.js";
 import type { SettingIndexEntry, SettingValueNode } from "../../src/scan/types.js";
 import type { StagedChange } from "../../src/storage/changes.js";
 import type { HistoryEntry } from "../../src/storage/history.js";
+import type { BaselineReleaseChange } from "../../src/knowledge/baselineReleases.js";
 
 export type { AssignmentTarget, BaselineCheck, GroupDirectory, RawSimplePolicy, SettingIndexEntry, SettingIndexSource, SettingIndexState, SettingRecommendation, SettingSchema, SettingValueNode, ValueDifference } from "../../src/scan/types.js";
 export type { Note } from "../../src/storage/notes.js";
 export type { Reminder } from "../../src/storage/reminders.js";
 export type { Role } from "../../src/auth/roles.js";
-export type { BaselinePack, HistoryEntry };
+export type { BaselinePack, BaselineReleaseChange, HistoryEntry };
 
 /** Who is signed in, as put into the page. The visible-policy map stays on the server. */
 export type Session = Omit<ViewerIdentity, "visiblePolicies">;

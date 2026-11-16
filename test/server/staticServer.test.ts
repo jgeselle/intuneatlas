@@ -875,3 +875,36 @@ test("history: the tenant-wide log comes a page at a time with what to narrow it
     server.close();
   }
 });
+
+// ------------------------------------------------------------------------
+// Baseline releases: what each release changed about one setting
+// ------------------------------------------------------------------------
+
+test("releases: asked by definition id, with the report for names; any viewer of the report may ask, nobody without a role", async () => {
+  const port = 18951;
+  let role: ViewerIdentity["role"] = "viewer";
+  const asked: Array<[string, unknown]> = [];
+  const report = { scannedAt: "2026-11-16T09:00:00Z", settings: [] };
+  const { server } = await startServer({
+    report,
+    host: "127.0.0.1",
+    startPort: port,
+    session: mockSession({ getSession: async () => ({ id: "oid-v", name: "V", email: "v@x.com", role }) }),
+    onReleasesRequest: (definitionId, r) => {
+      asked.push([definitionId, r]);
+      return [{ pack: "oib/windows-4.0.1", kind: "changed" }];
+    },
+  });
+  const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`);
+  try {
+    const res = await get("/api/releases?definition=" + encodeURIComponent("uac_mode"));
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { changes: [{ pack: "oib/windows-4.0.1", kind: "changed" }] });
+    assert.deepEqual(asked, [["uac_mode", report]]);
+    assert.equal((await get("/api/releases?definition=")).status, 400);
+    role = null;
+    assert.equal((await get("/api/releases?definition=uac_mode")).status, 403);
+  } finally {
+    server.close();
+  }
+});

@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Dropdown } from "./Dropdown.js";
 import { ArrowCounterClockwise, Check, CaretRight, Copy, Trash } from "@phosphor-icons/react";
 import { SEVERITY_STYLE } from "../lib/styles.js";
-import type { HistoryEntry, Note, Scope, Session, SettingRecommendation, ValueDifference } from "../types.js";
+import type { BaselineReleaseChange, HistoryEntry, Note, Scope, Session, SettingRecommendation, ValueDifference } from "../types.js";
 import { allows } from "../lib/permissions.js";
 
 function Chip({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -438,6 +438,58 @@ function HistoryList({ events }: { events: HistoryEntry[] | undefined }) {
   );
 }
 
+/** A day written YYYY-MM-DD, shown in the reader's own way — as that day wherever they are, not the day before west of Greenwich. */
+function dayLabel(day: string): string {
+  return new Date(day + "T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC" });
+}
+
+/**
+ * What the releases of each baseline changed about a setting, newest
+ * first: each against the release of the same baseline before it, by its
+ * version as the publisher numbers it. Nothing to show, no section — most
+ * settings never change between releases.
+ */
+function BaselineReleaseList({ changes }: { changes: BaselineReleaseChange[] | undefined }) {
+  if (!changes || changes.length === 0) return null;
+  return (
+    <section>
+      <h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-stone-500">
+        Baseline releases<span className="ml-1.5 font-normal tabular-nums text-stone-400">· {changes.length}</span>
+      </h3>
+      <ol className="mt-2 space-y-2">
+        {changes.map((change) => (
+          <li key={change.pack} className="rounded-md border border-stone-200 bg-surface px-3 py-2.5 text-xs">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate font-medium text-stone-800" title={change.name}>
+                {change.name}
+              </span>
+              <time className="shrink-0 tabular-nums text-stone-400" dateTime={change.released}>
+                {dayLabel(change.released)}
+              </time>
+            </div>
+            {change.kind === "changed" ? (
+              <div className="mt-1.5">
+                <Diff from={change.from} to={change.to} />
+              </div>
+            ) : (
+              <p className="mt-1 text-stone-600">
+                {change.kind === "added" ? "Added to the baseline" : "Taken out of the baseline"}
+                <span className="text-stone-500">
+                  {change.kind === "added" ? " · " : " · was "}
+                  <span className="text-stone-700">{String(change.to ?? change.from).split("\n").join(", ")}</span>
+                </span>
+              </p>
+            )}
+            <p className="mt-1.5 text-stone-500">
+              Version <span className="tabular-nums">{change.version}</span>, after <span className="tabular-nums">{change.previousVersion}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /**
  * One number at the top of a page: a small bold label with its icon in
  * front, both grey, and the number. No colour — the tiles say what is
@@ -491,4 +543,4 @@ function RevertButton({ onRevert, className = "", compact = false }: { onRevert:
   );
 }
 
-export { RevertButton, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, Stat, ValueDisplay };
+export { RevertButton, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, Stat, ValueDisplay, dayLabel };
