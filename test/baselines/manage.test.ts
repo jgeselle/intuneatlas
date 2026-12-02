@@ -5,7 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadBaselines } from "../../src/baselines/loader.js";
-import { addPack, BaselineInputError, removePack, renamePack } from "../../src/baselines/manage.js";
+import { addPack, BaselineInputError, editPack, removePack, renamePack } from "../../src/baselines/manage.js";
 
 async function withRoot(run: (root: string) => Promise<void>): Promise<void> {
   // One level down, so there is a real parent directory an escape attempt could land in.
@@ -200,5 +200,31 @@ test("addPack: a release without a name is called what was typed for it, unless 
     await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0", released: "2026-09-30", files: [{ path: "p.json", contentBase64: policy("P", "a") }, { path: "baseline.yml", contentBase64: yml }] });
     const names = Object.fromEntries((await loadBaselines(root)).map((rule) => [rule.pack, rule.source]));
     assert.deepEqual(names, { "oib/windows-4.0.1": "OIB Windows 4.0.1", "oib/windows-4.0": "Open Intune Baseline" });
+  });
+});
+
+test("editPack: makes a baseline added before releases existed a release, its folder where it was", async () => {
+  await withRoot(async (root) => {
+    const pack = await addPack(root, { source: "oib", version: "windows-v4.0", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
+    await editPack(root, pack, { name: "OIB Windows 4.0", baseline: "Windows", version: "4.0", released: "2026-09-30" });
+    const [rule] = await loadBaselines(root);
+    assert.equal(rule.pack, "oib/windows-v4.0");
+    assert.equal(rule.source, "OIB Windows 4.0");
+    assert.deepEqual(rule.release, { baseline: "Windows", version: "4.0", released: "2026-09-30" });
+
+    // A name alone leaves the release as it is.
+    await editPack(root, pack, { name: "Renamed", baseline: "", version: "", released: "" });
+    assert.deepEqual((await loadBaselines(root))[0].release, { baseline: "Windows", version: "4.0", released: "2026-09-30" });
+  });
+});
+
+test("editPack: a release needs all three — and the date isn't assumed to be today", async () => {
+  await withRoot(async (root) => {
+    const pack = await addPack(root, { source: "oib", version: "windows-v4.0", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
+    await assert.rejects(editPack(root, pack, { name: "X", baseline: "Windows", version: "4.0" }), /release date is required/);
+    await assert.rejects(editPack(root, pack, { name: "X", baseline: "Windows", released: "2026-09-30" }), /Version is required/);
+    await assert.rejects(editPack(root, pack, { name: "X", version: "4.0", released: "2026-09-30" }), /Baseline is required/);
+    await assert.rejects(editPack(root, pack, { name: " ", baseline: "Windows", version: "4.0", released: "2026-09-30" }), /name is required/);
+    assert.equal((await loadBaselines(root))[0].release, undefined, "nothing was written");
   });
 });

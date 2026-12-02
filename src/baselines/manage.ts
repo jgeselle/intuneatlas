@@ -129,17 +129,41 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
   return pack;
 }
 
-/** The release an added pack is, checked: a baseline, a version and a real date. */
-function releaseFields(input: AddPackInput): { baseline: string; version: string; released: string } {
+/**
+ * A release, checked: a baseline, a version and a real date. An added
+ * pack without a date was released today; an existing one has to say.
+ */
+function releaseFields(input: { baseline?: string; version?: string; released?: string }, today = true): { baseline: string; version: string; released: string } {
   const baseline = String(input.baseline ?? "").trim();
   const version = String(input.version ?? "").trim();
   if (!baseline) throw new BaselineInputError("Baseline is required.");
   if (!version) throw new BaselineInputError("Version is required.");
   if (baseline.length > 60) throw new BaselineInputError("The baseline is too long (60 characters at most).");
   if (version.length > 40) throw new BaselineInputError("The version is too long (40 characters at most).");
-  const released = input.released === undefined || input.released === "" ? new Date().toISOString().slice(0, 10) : String(input.released).trim();
+  const given = String(input.released ?? "").trim();
+  if (!given && !today) throw new BaselineInputError("The release date is required.");
+  const released = given || new Date().toISOString().slice(0, 10);
   if (!isDay(released)) throw new BaselineInputError("The release date must be a date written as YYYY-MM-DD.");
   return { baseline, version, released };
+}
+
+/** What can be changed about a baseline already added: its name, and which release of which baseline it is. */
+export interface PackEdit {
+  name: string;
+  baseline?: string;
+  version?: string;
+  released?: string;
+}
+
+/**
+ * Changes a baseline's name and, when any of baseline, version or date is
+ * given, which release it is — all three then. Its folder stays where it
+ * is: selections and history refer to the pack by it.
+ */
+export async function editPack(root: string, pack: string, edit: PackEdit): Promise<void> {
+  const release = [edit.baseline, edit.version, edit.released].some((field) => String(field ?? "").trim()) ? releaseFields(edit, false) : undefined;
+  await renamePack(root, pack, edit.name);
+  if (release) await writeAnnotationFields(packDir(root, pack), release);
 }
 
 /**

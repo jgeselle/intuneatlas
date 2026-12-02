@@ -1,5 +1,5 @@
 import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
-import type { AddPackInput } from "../baselines/manage.js";
+import type { AddPackInput, PackEdit } from "../baselines/manage.js";
 
 export interface NoteRequestBody {
   targetKey: string;
@@ -123,7 +123,7 @@ export interface StartServerOptions {
   onReleasesRequest?: (definitionId: string, report: unknown) => unknown[] | Promise<unknown[]>;
   baselines?: {
     add: (input: AddPackInput) => Promise<string>;
-    rename: (pack: string, name: string) => Promise<void>;
+    edit: (pack: string, edit: PackEdit) => Promise<void>;
     remove: (pack: string) => Promise<void>;
   };
 }

@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { baselineDirs, loadBaselines, userBaselinesDir } from "../baselines/loader.js";
 import { scopeToGroup } from "../scan/scope.js";
-import { addPack, removePack, renamePack } from "../baselines/manage.js";
+import { addPack, editPack, removePack } from "../baselines/manage.js";
 import { listBaselinePacks, type BaselinePack } from "../baselines/packs.js";
 import { baselineReleaseChanges } from "../knowledge/baselineReleases.js";
 import type { SettingSchema } from "../scan/types.js";
@@ -97,7 +97,7 @@ export async function runUi(options: UiOptions): Promise<void> {
       : {
           baselines: {
             add: (input) => addPack(userBaselinesDir(), input),
-            rename: (pack, name) => renamePack(userBaselinesDir(), pack, name),
+            edit: (pack, edit) => editPack(userBaselinesDir(), pack, edit),
             remove: (pack) => removePack(userBaselinesDir(), pack),
           },
         }),

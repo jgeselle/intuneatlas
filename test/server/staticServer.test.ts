@@ -248,8 +248,8 @@ function recordingBaselines() {
       calls.push(["add", input]);
       return "oib/v4";
     },
-    rename: async (pack, name) => {
-      calls.push(["rename", pack, name]);
+    edit: async (pack, edit) => {
+      calls.push(["edit", pack, edit]);
     },
     remove: async (pack) => {
       calls.push(["remove", pack]);
@@ -275,7 +275,7 @@ test("/api/baselines: only an Admin gets through — nothing is called for anyon
   }
 });
 
-test("/api/baselines: an Admin's add, rename and remove reach the callbacks and answer with fresh verdicts", async () => {
+test("/api/baselines: an Admin's add, edit and remove reach the callbacks and answer with fresh verdicts", async () => {
   const { calls, baselines } = recordingBaselines();
   await withBaselineServer(18786, "admin", baselines, async (call) => {
     const input = { source: "oib", version: "v4", name: "OIB 4", files: [{ path: "p.json", contentBase64: "e30=" }] };
@@ -286,8 +286,14 @@ test("/api/baselines: an Admin's add, rename and remove reach the callbacks and 
     assert.deepEqual(added.body.baselinePacks, [{ path: "oib/v4" }]);
 
     assert.equal((await call("PATCH", { pack: "oib/v4", name: "Renamed" })).status, 200);
+    assert.equal((await call("PATCH", { pack: "oib/v4", name: "OIB Windows 4.0", baseline: "Windows", version: "4.0", released: "2026-09-30" })).status, 200);
     assert.equal((await call("DELETE", { pack: "oib/v4" })).status, 200);
-    assert.deepEqual(calls, [["add", input], ["rename", "oib/v4", "Renamed"], ["remove", "oib/v4"]]);
+    assert.deepEqual(calls, [
+      ["add", input],
+      ["edit", "oib/v4", { name: "Renamed", baseline: undefined, version: undefined, released: undefined }],
+      ["edit", "oib/v4", { name: "OIB Windows 4.0", baseline: "Windows", version: "4.0", released: "2026-09-30" }],
+      ["remove", "oib/v4"],
+    ]);
   });
 });
 
@@ -297,7 +303,7 @@ test("/api/baselines: a problem with the request comes back as a 400 with its me
     add: async () => {
       throw new BaselineInputError("None of the uploaded files is a Settings Catalog policy exported from Intune.");
     },
-    rename: async () => {},
+    edit: async () => {},
     remove: async () => {},
   };
   await withBaselineServer(18787, "admin", baselines, async (call) => {
@@ -313,7 +319,7 @@ test("/api/baselines: unavailable (501) when the server wasn't given a baselines
   });
 });
 
-test("/api/baselines: an upload may exceed the 1 MB limit other requests live under; a rename may not", async () => {
+test("/api/baselines: an upload may exceed the 1 MB limit other requests live under; an edit may not", async () => {
   const { calls, baselines } = recordingBaselines();
   const big = "A".repeat(1_500_000);
   await withBaselineServer(18789, "admin", baselines, async (call) => {

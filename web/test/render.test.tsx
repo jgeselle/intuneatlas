@@ -137,7 +137,7 @@ test("the enrollment list and the baselines page render", () => {
         viewer={viewer}
         onUpdateSelection={nothing}
         onAdd={yes}
-        onRename={yes}
+        onEdit={yes}
         onRemove={yes}
       />,
     );
