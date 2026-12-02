@@ -152,7 +152,7 @@ async function parseFiles(
     if (!policy) continue;
     const pack = packOf(file);
     const packAnnotations = annotations.get(pack);
-    const release = releaseOf(pack, packAnnotations);
+    const release = releaseOf(packAnnotations);
     const policyName = policy.name ?? basename(file).replace(/\.json$/i, "");
 
     for (const { definitionId, expected } of policy.settings) {
@@ -179,13 +179,12 @@ async function parseFiles(
 
 /**
  * The release a pack is, when its baseline.yml names the baseline it
- * belongs to and the day it was released. Without a version of its own it
- * goes by its folder name. Without either of the other two it is no
- * release: there is nothing to put it in order with.
+ * belongs to, its version and the day it was released. Without all three
+ * it is no release.
  */
-function releaseOf(pack: string, annotations: PackAnnotations | undefined): BaselineRelease | undefined {
-  if (!annotations?.baseline || !annotations.released) return undefined;
-  return { baseline: annotations.baseline, version: annotations.version ?? pack.split("/").at(-1) ?? pack, released: annotations.released };
+function releaseOf(annotations: PackAnnotations | undefined): BaselineRelease | undefined {
+  if (!annotations?.baseline || !annotations.version || !annotations.released) return undefined;
+  return { baseline: annotations.baseline, version: annotations.version, released: annotations.released };
 }
 
 /**

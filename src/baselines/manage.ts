@@ -14,16 +14,14 @@ export interface AddPackInput {
   /** Who publishes it — the first folder level, e.g. "oib". */
   source: string;
   /**
-   * Which baseline of the source this is a release of, e.g. "windows". With
-   * it, `version` is the release's own version string ("4.0.1"), the pack's
-   * folder is made of both ("windows-4.0.1"), and baseline.yml records the
-   * release so it can be held against the one before it. Without it,
-   * `version` is the whole second folder level ("windows-v4.0") and the
-   * pack is no release of anything.
+   * Which baseline of the source this is a release of, e.g. "windows", and
+   * the release's own version string ("4.0.1"). The pack's folder is made of
+   * both ("windows-4.0.1"), and baseline.yml records the release so it can
+   * be held against the one before it.
    */
-  baseline?: string;
+  baseline: string;
   version: string;
-  /** The release date, YYYY-MM-DD — today when not given. Only with `baseline`. */
+  /** The release date, YYYY-MM-DD — today when not given. */
   released?: string;
   /** Display name, written to baseline.yml. */
   name?: string;
@@ -84,12 +82,10 @@ function packDir(root: string, pack: string): string {
  * Returns the new pack's path ("source/version").
  */
 export async function addPack(root: string, input: AddPackInput): Promise<string> {
-  const release = input.baseline !== undefined ? releaseFields(input) : undefined;
-  const pack = release
-    ? `${slug(input.source, "Source")}/${slug(release.baseline, "Baseline")}-${slug(release.version, "Version")}`
-    : `${slug(input.source, "Source")}/${slug(input.version, "Name and version")}`;
+  const release = releaseFields(input);
+  const pack = `${slug(input.source, "Source")}/${slug(release.baseline, "Baseline")}-${slug(release.version, "Version")}`;
   const dir = packDir(root, pack);
-  if (existsSync(dir)) throw new BaselineInputError(`A baseline "${pack}" already exists. Remove it first, or use a different name and version.`);
+  if (existsSync(dir)) throw new BaselineInputError(`A baseline "${pack}" already exists. Remove it first, or use a different version.`);
   if (!Array.isArray(input.files) || input.files.length === 0) throw new BaselineInputError("No files were uploaded.");
   if (input.files.length > MAX_FILES) throw new BaselineInputError(`Too many files (${input.files.length}; the limit is ${MAX_FILES}).`);
 
@@ -120,12 +116,8 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, bytes);
   }
-  if (input.name?.trim()) await renamePack(root, pack, input.name);
-  if (release) {
-    // Without a name of its own, a release is called what was typed for it — "OIB Windows 4.0.1".
-    const named = Boolean(input.name?.trim()) || (await hasName(dir));
-    await writeAnnotationFields(dir, named ? release : { name: `${String(input.source).trim()} ${release.baseline} ${release.version}`, ...release });
-  }
+  // Without a name of its own, a release is called what was typed for it — "OIB Windows 4.0.1".
+  await writeAnnotationFields(dir, { name: input.name?.trim() || `${String(input.source).trim()} ${release.baseline} ${release.version}`, ...release });
   return pack;
 }
 
@@ -175,14 +167,6 @@ async function writeAnnotationFields(dir: string, fields: Record<string, string>
   const order = ["name", "baseline", "version", "released"];
   const ordered = Object.fromEntries(order.filter((key) => key in fields || key in rest).map((key) => [key, key in fields ? fields[key] : rest[key]]));
   await writeFile(file, dump({ ...ordered, ...rest }, { lineWidth: 100 }), "utf8");
-}
-
-/** Whether the pack's baseline.yml already gives it a name — one that came in the upload. */
-async function hasName(dir: string): Promise<boolean> {
-  const file = join(dir, ANNOTATIONS_FILE);
-  if (!existsSync(file)) return false;
-  const parsed = load(await readFile(file, "utf8")) as { name?: unknown } | null;
-  return typeof parsed?.name === "string" && parsed.name.trim() !== "";
 }
 
 /** Deletes the baseline's folder — and its source folder too, if that leaves it empty. */

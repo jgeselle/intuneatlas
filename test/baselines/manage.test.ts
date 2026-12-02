@@ -30,7 +30,8 @@ test("addPack: writes the exported policies under source/version and makes them 
   await withRoot(async (root) => {
     const pack = await addPack(root, {
       source: "OIB",
-      version: "Windows v4.0",
+      baseline: "Windows",
+      version: "v4.0",
       name: "Open Intune Baseline – Windows v4.0",
       files: [
         { path: "SettingsCatalog/defender.json", contentBase64: policy("Defender", "tamper") },
@@ -56,6 +57,7 @@ test("addPack: paths that try to leave the pack are dropped, never written", asy
   await withRoot(async (root) => {
     await addPack(root, {
       source: "s",
+      baseline: "b",
       version: "v1",
       files: [
         { path: "ok.json", contentBase64: policy("OK", "a") },
@@ -73,21 +75,21 @@ test("addPack: paths that try to leave the pack are dropped, never written", asy
 test("addPack: refuses an upload with no Settings Catalog policy in it, and writes nothing", async () => {
   await withRoot(async (root) => {
     await assert.rejects(
-      addPack(root, { source: "s", version: "v1", files: [{ path: "compliance.json", contentBase64: b64(JSON.stringify({ displayName: "C" })) }, { path: "broken.json", contentBase64: b64("{ nope") }] }),
+      addPack(root, { source: "s", baseline: "b", version: "v1", files: [{ path: "compliance.json", contentBase64: b64(JSON.stringify({ displayName: "C" })) }, { path: "broken.json", contentBase64: b64("{ nope") }] }),
       (err: unknown) => err instanceof BaselineInputError && /Settings Catalog policy/.test(err.message),
     );
     assert.equal(existsSync(join(root, "s")), false);
   });
 });
 
-test("addPack: refuses to overwrite an existing baseline, and requires a source and a version", async () => {
+test("addPack: refuses to overwrite an existing baseline, and requires a source, a baseline and a version", async () => {
   await withRoot(async (root) => {
     const files = [{ path: "p.json", contentBase64: policy("P", "a") }];
-    await addPack(root, { source: "s", version: "v1", files });
-    await assert.rejects(addPack(root, { source: "S", version: "V1", files }), /already exists/);
-    await assert.rejects(addPack(root, { source: "  ", version: "v2", files }), /Source is required/);
-    await assert.rejects(addPack(root, { source: "s", version: "../..", files }), /Name and version is required/);
-    await assert.rejects(addPack(root, { source: "s", version: "v3", files: [] }), /No files/);
+    await addPack(root, { source: "s", baseline: "b", version: "v1", files });
+    await assert.rejects(addPack(root, { source: "S", baseline: "b", version: "V1", files }), /already exists/);
+    await assert.rejects(addPack(root, { source: "  ", baseline: "b", version: "v2", files }), /Source is required/);
+    await assert.rejects(addPack(root, { source: "s", baseline: "b", version: "../..", files }), /Version is required/);
+    await assert.rejects(addPack(root, { source: "s", baseline: "b", version: "v3", files: [] }), /No files/);
   });
 });
 
@@ -95,17 +97,18 @@ test("addPack: a baseline.yml at the top of the upload is kept; one deeper is no
   await withRoot(async (root) => {
     await addPack(root, {
       source: "s",
+      baseline: "b",
       version: "v1",
       files: [
         { path: "p.json", contentBase64: policy("P", "a") },
-        { path: "baseline.yml", contentBase64: b64("name: From the download\nsettings:\n  a:\n    severity: high\n") },
+        { path: "baseline.yml", contentBase64: b64("name: Not used\nsettings:\n  a:\n    severity: high\n") },
         { path: "nested/baseline.yml", contentBase64: b64("name: Not this\n") },
       ],
     });
     const [rule] = await loadBaselines(root);
-    assert.equal(rule.source, "From the download");
+    assert.equal(rule.source, "s b v1", "the name is what was typed, not the one in the upload");
     assert.equal(rule.severity, "high");
-    assert.equal(existsSync(join(root, "s/v1/nested")), false);
+    assert.equal(existsSync(join(root, "s/b-v1/nested")), false);
   });
 });
 
@@ -113,20 +116,21 @@ test("renamePack: sets the display name and keeps the setting annotations", asyn
   await withRoot(async (root) => {
     await addPack(root, {
       source: "s",
+      baseline: "b",
       version: "v1",
       files: [
         { path: "p.json", contentBase64: policy("P", "a") },
         { path: "baseline.yml", contentBase64: b64("name: Old\nsettings:\n  a:\n    severity: critical\n    rationale: Because.\n") },
       ],
     });
-    await renamePack(root, "s/v1", "  New name  ");
+    await renamePack(root, "s/b-v1", "  New name  ");
     const [rule] = await loadBaselines(root);
     assert.equal(rule.source, "New name");
     assert.equal(rule.severity, "critical");
     assert.equal(rule.rationale, "Because.");
-    assert.match(await readFile(join(root, "s/v1/baseline.yml"), "utf8"), /^name: New name/);
+    assert.match(await readFile(join(root, "s/b-v1/baseline.yml"), "utf8"), /^name: New name/);
 
-    await assert.rejects(renamePack(root, "s/v1", "   "), /A name is required/);
+    await assert.rejects(renamePack(root, "s/b-v1", "   "), /A name is required/);
     await assert.rejects(renamePack(root, "s/nope", "X"), /no baseline/);
   });
 });
@@ -134,19 +138,19 @@ test("renamePack: sets the display name and keeps the setting annotations", asyn
 test("removePack: deletes exactly that baseline, tidies an emptied source folder, and can't be pointed elsewhere", async () => {
   await withRoot(async (root) => {
     const files = [{ path: "p.json", contentBase64: policy("P", "a") }];
-    await addPack(root, { source: "s", version: "v1", files });
-    await addPack(root, { source: "s", version: "v2", files });
+    await addPack(root, { source: "s", baseline: "b", version: "v1", files });
+    await addPack(root, { source: "s", baseline: "b", version: "v2", files });
 
-    await removePack(root, "s/v1");
-    assert.equal(existsSync(join(root, "s/v1")), false);
-    assert.equal(existsSync(join(root, "s/v2")), true, "other versions under the same source are untouched");
+    await removePack(root, "s/b-v1");
+    assert.equal(existsSync(join(root, "s/b-v1")), false);
+    assert.equal(existsSync(join(root, "s/b-v2")), true, "other versions under the same source are untouched");
 
-    for (const bad of ["..", "../..", "s", "s/v2/sub", "s/..", "/etc", "s\\v2", ""]) {
+    for (const bad of ["..", "../..", "s", "s/b-v2/sub", "s/..", "/etc", "s\\v2", ""]) {
       await assert.rejects(removePack(root, bad), BaselineInputError, `"${bad}" must be rejected`);
     }
-    assert.equal(existsSync(join(root, "s/v2")), true);
+    assert.equal(existsSync(join(root, "s/b-v2")), true);
 
-    await removePack(root, "s/v2");
+    await removePack(root, "s/b-v2");
     assert.equal(existsSync(join(root, "s")), false, "the now-empty source folder goes too");
     assert.equal(existsSync(root), true);
   });
@@ -193,11 +197,10 @@ test("renamePack: keeps the release in baseline.yml", async () => {
   });
 });
 
-test("addPack: a release without a name is called what was typed for it, unless its own baseline.yml names it", async () => {
+test("addPack: a release without a name is called what was typed for it", async () => {
   await withRoot(async (root) => {
     await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0.1", released: "2026-11-05", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
-    const yml = Buffer.from("name: Open Intune Baseline\n").toString("base64");
-    await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0", released: "2026-09-30", files: [{ path: "p.json", contentBase64: policy("P", "a") }, { path: "baseline.yml", contentBase64: yml }] });
+    await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0", released: "2026-09-30", name: "Open Intune Baseline", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
     const names = Object.fromEntries((await loadBaselines(root)).map((rule) => [rule.pack, rule.source]));
     assert.deepEqual(names, { "oib/windows-4.0.1": "OIB Windows 4.0.1", "oib/windows-4.0": "Open Intune Baseline" });
   });

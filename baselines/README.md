@@ -71,6 +71,5 @@ Packs under the same source with the same `baseline` are releases of one
 baseline. They are put in order by `released`, never by their version
 strings, and each is compared with the one before it: a setting's panel
 then shows what each release changed about it. The version is what is
-shown. A pack needs `baseline` and `released` to be a release; without a
-`version` it goes by its folder name. Adding a baseline from the web UI
-fills in all three.
+shown. A pack needs all three to be a release. Adding a baseline from the
+web UI fills them in.
