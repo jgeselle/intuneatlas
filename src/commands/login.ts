@@ -1,22 +1,15 @@
 import { resolveAuth, type ResolveAuthOptions } from "../auth/index.js";
-import { graphGet } from "../graph.js";
-
-interface OrganizationResponse {
-  value: Array<{ id: string; displayName: string }>;
-}
+import { fetchTenantDisplayName } from "../scan/organization.js";
 
 export async function runLogin(options: ResolveAuthOptions): Promise<void> {
   const auth = await resolveAuth(options);
   const token = await auth.getToken();
 
-  const org = await graphGet<OrganizationResponse>(token, "/organization");
-  const tenant = org.value[0];
+  // The name needs User.Read (or Organization.Read.All), which is optional.
+  const tenant = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID;
+  const name = await fetchTenantDisplayName(token);
 
-  if (!tenant) {
-    throw new Error("Signed in, but /organization returned no tenant details.");
-  }
-
-  console.log(`Signed in to ${tenant.displayName} (${tenant.id}) via ${auth.flow}.`);
+  console.log(`Signed in to ${name ? `${name} (${tenant})` : tenant} via ${auth.flow}.`);
   if (auth.flow !== "client-credentials") {
     const role = await auth.getRole();
     console.log(

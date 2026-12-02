@@ -10,13 +10,16 @@ export const GRAPH_BETA_BASE = "https://graph.microsoft.com/beta";
 
 /**
  * What sign-in asks for, and no more. Nothing reads devices (a scan
- * with no devices permission was confirmed to work, every part of it),
- * and the tenant's name is all that's read about the organization —
- * which User.Read covers (it returns the id, name and domains).
+ * with no devices permission was confirmed to work, every part of it).
+ *
+ * User.Read isn't asked for: who signed in and their role come from the
+ * ID token, not Graph. The tenant's name is read from /organization only
+ * when the app happens to have User.Read (or Organization.Read.All) —
+ * Entra puts every permission already granted into the token, asked for
+ * or not — and the tenant id is shown instead when it doesn't.
  */
 export const DELEGATED_SCOPES = [
   "https://graph.microsoft.com/DeviceManagementConfiguration.Read.All",
-  "https://graph.microsoft.com/User.Read",
   // deviceEnrollmentConfigurations reads need this specifically — it's not
   // covered by DeviceManagementConfiguration.Read.All above.
   "https://graph.microsoft.com/DeviceManagementServiceConfig.Read.All",
