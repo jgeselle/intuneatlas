@@ -214,10 +214,11 @@
             <b>API permissions</b> → <b>Add a permission</b> → <b>Microsoft Graph</b> →
             <b>Delegated permissions</b> → add these two, both read-only:
             <code>DeviceManagementConfiguration.Read.All</code> and
-            <code>DeviceManagementServiceConfig.Read.All</code>. <code>User.Read</code>, which a new
-            registration already has, covers the rest. If you're a Global or Intune
+            <code>DeviceManagementServiceConfig.Read.All</code>. If you're a Global or Intune
             admin, click <b>Grant admin consent</b> now — otherwise the first sign-in will
             prompt for it instead.
+            <br><code>User.Read</code>, which a new registration already has, is optional: it's used only to show
+            the tenant's name instead of its ID.
             <br>Optionally also add <code>Group.ReadBasic.All</code>. IntuneAtlas uses it only to read the names of
             the groups your policies are assigned to and which groups contain other groups, so it can show
             settings per group by name. Everything works without it: groups are then shown by their ID, and a
