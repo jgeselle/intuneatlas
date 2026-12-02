@@ -125,7 +125,7 @@ setting ID, and compared value by value, sub-settings included. A baseline is
 a floor: what it specifies must be there, and anything beyond it is fine.
 
 Add one from the web UI's Baselines page (choose the downloaded folder), or
-drop it into `~/.intuneatlas/baselines/<source>/<name-and-version>/` yourself.
+drop it into `~/.intuneatlas/baselines/<source>/<baseline>-<version>/` yourself.
 Nothing ships with the app; anything in a baseline download that isn't one of
 those two kinds of policy is skipped.
 

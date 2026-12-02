@@ -471,11 +471,11 @@
         <ol>
           <li>Download or export the baseline and unpack it to a folder.</li>
           <li>In the web UI, open <strong>Baselines</strong> and choose that folder. Files that aren't Settings Catalog or compliance policies are ignored.</li>
-          <li>Give it a source (<code>oib</code>) and a name and version (<code>windows-v4.0</code>), then add it. Adding needs the Admin role.</li>
+          <li>Say which release it is: the source (<code>OIB</code>), the baseline (<code>Windows</code>), its version (<code>4.0.1</code>) and the day it was released. Then add it. Adding needs the Admin role.</li>
           <li>Sync the tenant once, so settings the baseline expects but your tenant lacks get their names.</li>
         </ol>
         <p>
-          Baselines live in <code>~/.intuneatlas/baselines/&lt;source&gt;/&lt;name-and-version&gt;/</code> and survive
+          Baselines live in <code>~/.intuneatlas/baselines/&lt;source&gt;/&lt;baseline&gt;-&lt;version&gt;/</code> and survive
           updates. You can also copy a folder there yourself. Each signed-in user chooses which baselines are active for them.
         </p>
         <p>

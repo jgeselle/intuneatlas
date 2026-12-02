@@ -581,22 +581,25 @@
           <code class="muted">folder</code>
         </header>
 <pre><span class="k">oib</span>/
-  <span class="k">windows-v4.0</span>/                 <span class="c"># one baseline</span>
+  <span class="k">windows-4.0.1</span>/                <span class="c"># one release of a baseline</span>
     baseline.yml                <span class="c"># optional</span>
     SettingsCatalog/
       Win - OIB - ES - Defender Antivirus - D - AV Configuration - v4.0.json
       Win - OIB - ES - Encryption - D - BitLocker (OS Disk) - v3.7.json
       <span class="c">…</span>
-  <span class="k">windows-v3.8</span>/                 <span class="c"># an older version, side by side</span>
+  <span class="k">windows-4.0</span>/                  <span class="c"># the release before it, side by side</span>
 </pre>
       </div>
 
       <div class="code">
         <header>
-          <code>oib/windows-v4.0/baseline.yml</code>
+          <code>oib/windows-4.0.1/baseline.yml</code>
           <code class="muted">yaml</code>
         </header>
-<pre><span class="k">name</span>: Open Intune Baseline – Windows v4.0
+<pre><span class="k">name</span>: OIB Windows 4.0.1
+<span class="k">baseline</span>: windows
+<span class="k">version</span>: <span class="s">"4.0.1"</span>
+<span class="k">released</span>: 2026-11-05
 <span class="k">settings</span>:
   <span class="k">device_vendor_msft_policy_config_update_deferqualityupdatesperiodindays</span>:
     <span class="k">compare</span>: atMost        <span class="c"># this number or less</span>
