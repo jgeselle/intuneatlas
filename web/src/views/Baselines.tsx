@@ -6,14 +6,6 @@ import type { BaselinePack, Scope, Session, SettingIndexEntry } from "../types.j
 import { allows } from "../lib/permissions.js";
 
 /** A baseline being added, with its files read — see AddPackInput in src/baselines/manage.ts. */
-/** A baseline's name and, when all three are given, which release it is — see PATCH /api/baselines. */
-export interface PackEdit {
-  name: string;
-  baseline?: string;
-  version?: string;
-  released?: string;
-}
-
 export interface NewBaseline {
   source: string;
   /** The baseline it is a release of, e.g. "windows". */
@@ -191,24 +183,20 @@ interface PackCardProps {
   counts: Standing;
   canManage: boolean;
   onToggle: (pack: BaselinePack) => void;
-  /** The baselines already known under this pack's source, to pick from. */
-  knownBaselines: string[];
-  onEdit: (pack: string, edit: PackEdit) => Promise<boolean>;
+  onRename: (pack: string, name: string) => Promise<boolean>;
   onRemove: (pack: string) => Promise<boolean>;
 }
 
-function PackCard({ pack, active, counts, canManage, knownBaselines, onToggle, onEdit, onRemove }: PackCardProps) {
-  const [editing, setEditing] = useState(false);
-  const blank = () => ({ name: pack.name, baseline: pack.release?.baseline ?? "", version: pack.release?.version ?? "", released: pack.release?.released ?? "" });
-  const [draft, setDraft] = useState(blank);
+function PackCard({ pack, active, counts, canManage, onToggle, onRename, onRemove }: PackCardProps) {
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(pack.name);
   const [confirming, setConfirming] = useState(false);
   const manageable = canManage && pack.editable;
-  const releaseParts = [draft.baseline, draft.version, draft.released].filter((part) => part.trim()).length;
 
-  async function save(e: FormEvent) {
+  async function saveName(e: FormEvent) {
     e.preventDefault();
-    const edit: PackEdit = { name: draft.name.trim(), ...(releaseParts ? { baseline: draft.baseline.trim(), version: draft.version.trim(), released: draft.released } : {}) };
-    if (await onEdit(pack.path, edit)) setEditing(false);
+    if (draft.trim() && draft.trim() !== pack.name) await onRename(pack.path, draft.trim());
+    setRenaming(false);
   }
 
   return (
@@ -222,44 +210,22 @@ function PackCard({ pack, active, counts, canManage, knownBaselines, onToggle, o
           className="mt-1 h-4 w-4 shrink-0 accent-teal-700"
         />
         <div className="min-w-0 flex-1">
-          {editing ? (
-            <form onSubmit={save} className="grid gap-3 sm:grid-cols-3">
-              <label className="block sm:col-span-3">
-                <span className="text-xs font-medium text-stone-500">Name</span>
-                <input autoFocus value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={FIELD + " mt-1"} />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-stone-500">Baseline</span>
-                <input value={draft.baseline} onChange={(e) => setDraft({ ...draft, baseline: e.target.value })} placeholder="Windows" list={"known-" + pack.path} className={FIELD + " mt-1"} />
-                <datalist id={"known-" + pack.path}>
-                  {knownBaselines.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-stone-500">Version</span>
-                <input value={draft.version} onChange={(e) => setDraft({ ...draft, version: e.target.value })} placeholder="4.0.1" className={FIELD + " mt-1"} />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-stone-500">Released</span>
-                <input type="date" value={draft.released} onChange={(e) => setDraft({ ...draft, released: e.target.value })} className={FIELD + " mt-1"} />
-              </label>
-              <div className="flex items-center gap-2 sm:col-span-3">
-                <button type="submit" disabled={!draft.name.trim() || (releaseParts > 0 && releaseParts < 3)} className={PRIMARY}>
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraft(blank());
-                    setEditing(false);
-                  }}
-                  className={BUTTON}
-                >
-                  Cancel
-                </button>
-              </div>
+          {renaming ? (
+            <form onSubmit={saveName} className="flex flex-wrap items-center gap-2">
+              <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} className={FIELD + " max-w-md"} />
+              <button type="submit" disabled={!draft.trim()} className={PRIMARY}>
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(pack.name);
+                  setRenaming(false);
+                }}
+                className={BUTTON}
+              >
+                Cancel
+              </button>
             </form>
           ) : (
             <h3 className="text-sm font-medium leading-snug">{pack.name}</h3>
@@ -310,7 +276,7 @@ function PackCard({ pack, active, counts, canManage, knownBaselines, onToggle, o
           )}
         </div>
 
-        {manageable && !editing && (
+        {manageable && !renaming && (
           <div className="flex shrink-0 items-center gap-2">
             {confirming ? (
               <>
@@ -330,9 +296,9 @@ function PackCard({ pack, active, counts, canManage, knownBaselines, onToggle, o
               </>
             ) : (
               <>
-                <button onClick={() => setEditing(true)} className={BUTTON}>
+                <button onClick={() => setRenaming(true)} className={BUTTON}>
                   <PencilSimple className="h-3.5 w-3.5" />
-                  Edit
+                  Rename
                 </button>
                 <button onClick={() => setConfirming(true)} className={BUTTON}>
                   <Trash className="h-3.5 w-3.5" />
@@ -350,7 +316,7 @@ function PackCard({ pack, active, counts, canManage, knownBaselines, onToggle, o
 /**
  * Every baseline the app can see: what it's made of, whether it's active
  * for this viewer, how the tenant stands against it, and — for an Admin,
- * for baselines in the user's own folder — adding, editing and removing.
+ * for baselines in the user's own folder — adding, renaming and removing.
  */
 interface BaselinesProps {
   packs: BaselinePack[];
@@ -362,12 +328,12 @@ interface BaselinesProps {
   onUpdateSelection: (packs: string[] | null) => void;
   /** Absent where the baselines aren't the app's to manage. */
   onAdd?: (input: NewBaseline) => Promise<boolean>;
-  onEdit: (pack: string, edit: PackEdit) => Promise<boolean>;
+  onRename: (pack: string, name: string) => Promise<boolean>;
   onRemove: (pack: string) => Promise<boolean>;
   scope?: Scope;
 }
 
-function Baselines({ packs, activePacks, settingIndex, folder, viewer, onUpdateSelection, onAdd, onEdit, onRemove, scope }: BaselinesProps) {
+function Baselines({ packs, activePacks, settingIndex, folder, viewer, onUpdateSelection, onAdd, onRename, onRemove, scope }: BaselinesProps) {
   const canManage = allows(viewer, "manageBaselines") && Boolean(onAdd);
   const isActive = (pack: BaselinePack) => activePacks === null || activePacks.includes(pack.path);
   // A baseline added since the last sync can expect settings the scan never looked up — they show by their raw id until it does.
@@ -411,8 +377,7 @@ function Baselines({ packs, activePacks, settingIndex, folder, viewer, onUpdateS
               counts={standing(settingIndex, pack.path)}
               canManage={canManage}
               onToggle={toggle}
-              knownBaselines={Array.from(new Set(packs.filter((p) => p.release && p.path.split("/")[0] === pack.path.split("/")[0]).map((p) => p.release!.baseline)))}
-              onEdit={onEdit}
+              onRename={onRename}
               onRemove={onRemove}
             />
           ))}

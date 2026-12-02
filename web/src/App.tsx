@@ -840,7 +840,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
               onUpdateSelection={updateBaselineSelection}
               // No folder means the server reads baselines from somewhere that isn't the app's to manage.
               onAdd={report.baselineFolder ? (input) => manageBaselines("POST", input, "Baseline added") : undefined}
-              onEdit={(pack, edit) => manageBaselines("PATCH", { pack, ...edit }, "Baseline saved")}
+              onRename={(pack, name) => manageBaselines("PATCH", { pack, name }, "Baseline renamed")}
               onRemove={(pack) => manageBaselines("DELETE", { pack }, "Baseline removed")}
             />
           )}

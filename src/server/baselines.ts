@@ -44,8 +44,7 @@ export async function handleSetBaselineSelection(
 const MAX_BASELINE_UPLOAD_BYTES = 48_000_000;
 
 /**
- * POST adds a baseline from uploaded files, PATCH edits one (its name,
- * and which release it is), DELETE
+ * POST adds a baseline from uploaded files, PATCH renames one, DELETE
  * removes one. Admin only: these write and delete files on the machine
  * the server runs on. Answers with fresh baseline verdicts, since the set
  * of baselines the report is judged against just changed.
@@ -65,7 +64,7 @@ export async function handleManageBaselines(
   }
   if (!can(viewer.role, "manageBaselines")) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Only the Admin role can add, edit or remove baselines." }));
+    res.end(JSON.stringify({ error: "Only the Admin role can add, rename or remove baselines." }));
     return;
   }
 
@@ -73,10 +72,7 @@ export async function handleManageBaselines(
     const body = JSON.parse(await readRequestBody(req, req.method === "POST" ? MAX_BASELINE_UPLOAD_BYTES : MAX_REQUEST_BODY_BYTES)) as Record<string, unknown>;
     let pack: string | undefined;
     if (req.method === "POST") pack = await baselines.add(body as unknown as AddPackInput);
-    else if (req.method === "PATCH") {
-      const text = (field: string) => (body[field] === undefined ? undefined : String(body[field]));
-      await baselines.edit(String(body.pack ?? ""), { name: String(body.name ?? ""), baseline: text("baseline"), version: text("version"), released: text("released") });
-    }
+    else if (req.method === "PATCH") await baselines.rename(String(body.pack ?? ""), String(body.name ?? ""));
     else await baselines.remove(String(body.pack ?? ""));
 
     const raw = getReport();
