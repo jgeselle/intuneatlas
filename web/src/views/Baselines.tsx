@@ -140,11 +140,11 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         <label className="block">
           <span className="text-xs font-medium text-stone-500">Source</span>
-          <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="oib" className={FIELD + " mt-1"} />
+          <input value={source} onChange={(e) => setSource(e.target.value)} placeholder="OIB" className={FIELD + " mt-1"} />
         </label>
         <label className="block">
           <span className="text-xs font-medium text-stone-500">Baseline</span>
-          <input value={baseline} onChange={(e) => setBaseline(e.target.value)} placeholder="windows" list="known-baselines" className={FIELD + " mt-1"} />
+          <input value={baseline} onChange={(e) => setBaseline(e.target.value)} placeholder="Windows" list="known-baselines" className={FIELD + " mt-1"} />
           <datalist id="known-baselines">
             {known.map((b) => (
               <option key={b} value={b} />
@@ -161,7 +161,7 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
         </label>
         <label className="block sm:col-span-4">
           <span className="text-xs font-medium text-stone-500">Display name (optional)</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Open Intune Baseline – Windows 4.0.1" className={FIELD + " mt-1"} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={[source, baseline, version].map((part) => part.trim()).filter(Boolean).join(" ") || "OIB Windows 4.0.1"} className={FIELD + " mt-1"} />
         </label>
       </div>
 

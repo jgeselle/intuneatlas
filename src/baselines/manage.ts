@@ -121,7 +121,11 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
     await writeFile(target, bytes);
   }
   if (input.name?.trim()) await renamePack(root, pack, input.name);
-  if (release) await writeAnnotationFields(dir, release);
+  if (release) {
+    // Without a name of its own, a release is called what was typed for it — "OIB Windows 4.0.1".
+    const named = Boolean(input.name?.trim()) || (await hasName(dir));
+    await writeAnnotationFields(dir, named ? release : { name: `${String(input.source).trim()} ${release.baseline} ${release.version}`, ...release });
+  }
   return pack;
 }
 
@@ -171,6 +175,14 @@ async function writeAnnotationFields(dir: string, fields: Record<string, string>
   const order = ["name", "baseline", "version", "released"];
   const ordered = Object.fromEntries(order.filter((key) => key in fields || key in rest).map((key) => [key, key in fields ? fields[key] : rest[key]]));
   await writeFile(file, dump({ ...ordered, ...rest }, { lineWidth: 100 }), "utf8");
+}
+
+/** Whether the pack's baseline.yml already gives it a name — one that came in the upload. */
+async function hasName(dir: string): Promise<boolean> {
+  const file = join(dir, ANNOTATIONS_FILE);
+  if (!existsSync(file)) return false;
+  const parsed = load(await readFile(file, "utf8")) as { name?: unknown } | null;
+  return typeof parsed?.name === "string" && parsed.name.trim() !== "";
 }
 
 /** Deletes the baseline's folder — and its source folder too, if that leaves it empty. */

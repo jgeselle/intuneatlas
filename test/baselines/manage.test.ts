@@ -192,3 +192,13 @@ test("renamePack: keeps the release in baseline.yml", async () => {
     assert.deepEqual(rule.release, { baseline: "b", version: "1.0", released: "2026-01-01" });
   });
 });
+
+test("addPack: a release without a name is called what was typed for it, unless its own baseline.yml names it", async () => {
+  await withRoot(async (root) => {
+    await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0.1", released: "2026-11-05", files: [{ path: "p.json", contentBase64: policy("P", "a") }] });
+    const yml = Buffer.from("name: Open Intune Baseline\n").toString("base64");
+    await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0", released: "2026-09-30", files: [{ path: "p.json", contentBase64: policy("P", "a") }, { path: "baseline.yml", contentBase64: yml }] });
+    const names = Object.fromEntries((await loadBaselines(root)).map((rule) => [rule.pack, rule.source]));
+    assert.deepEqual(names, { "oib/windows-4.0.1": "OIB Windows 4.0.1", "oib/windows-4.0": "Open Intune Baseline" });
+  });
+});
