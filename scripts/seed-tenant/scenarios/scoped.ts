@@ -69,6 +69,8 @@ export async function seedScoped(client: SeedClient): Promise<void> {
     userPrincipalName: upn,
     passwordProfile: { forceChangePasswordNextSignIn: false, password },
   });
+  // Printed now: a later step can still fail, and the password exists nowhere else.
+  console.log(`scoped: created ${upn}, password (shown once): ${password}`);
   const admins = await createTestGroup(client, "scoped admins (Berlin)");
   if (!client.dryRun) await addMemberAndAssign(client, admins.id, user.id, tagId, role.id);
   else console.log(`[dry-run] POST /groups/${admins.id}/members/$ref (the scoped user), then the role assignment`);
@@ -79,7 +81,6 @@ export async function seedScoped(client: SeedClient): Promise<void> {
   console.log(`  Munich, Default tag:     "${munich.name}" (${munich.id})`);
   console.log(`  Munich, Default tag:     "${munichOnly.name}" (${munichOnly.id})`);
   console.log(`  Scoped user: ${upn}`);
-  console.log(`  Password (shown once):  ${password}`);
   console.log(`  Role: "${ROLE}", Berlin tag only, through "${admins.displayName}".`);
 }
 
