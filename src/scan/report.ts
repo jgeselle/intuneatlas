@@ -14,6 +14,7 @@ import { fetchLegacyDeviceConfigurations } from "./deviceConfigurations.js";
 import { fetchEnrollmentConfigurations } from "./enrollmentConfigurations.js";
 import { buildSettingIndex } from "./index.js";
 import { fetchTenantDisplayName } from "./organization.js";
+import { countNotScanned, type NotScanned } from "./notScanned.js";
 import type { PolicyKind } from "./visibility.js";
 
 /** A tenant known by its id — a report read from a file may name it by a domain instead. */
@@ -64,6 +65,8 @@ export interface ScanReport {
   policies?: Record<string, { kind: PolicyKind; seenAt: string }>;
   /** Kinds of policy this scan wasn't allowed to read — the scanner's Intune role has no read access to them. */
   unreadable?: PolicyKind[];
+  /** Policies this scan doesn't read at all, counted — absent when there are none (see scan/notScanned.ts). */
+  notScanned?: NotScanned;
 }
 
 /** Whether Graph refused a list outright: the signed-in person's Intune role can't read that kind of policy. */
@@ -91,13 +94,16 @@ export async function buildReport(token: string, flow: string, tenant: string, b
       unreadable.push(kind);
       return none;
     });
-  const [policies, legacyPolicies, compliance, enrollmentConfigurations, tenantName] = await Promise.all([
+  let otherProfiles = 0;
+  const [policies, legacyPolicies, compliance, enrollmentConfigurations, tenantName, notRead] = await Promise.all([
     readable("catalog", fetchConfigurationPolicies(token), []),
-    readable("legacy", fetchLegacyDeviceConfigurations(token), []),
+    readable("legacy", fetchLegacyDeviceConfigurations(token, (count) => (otherProfiles = count)), []),
     readable("compliance", fetchCompliancePolicies(token), { policies: [], settings: [] }),
     readable("enrollment", fetchEnrollmentConfigurations(token), []),
     fetchTenantDisplayName(token),
+    countNotScanned(token),
   ]);
+  const notScanned: NotScanned = { ...notRead, ...(otherProfiles ? { otherProfiles } : {}) };
   const compliancePolicies = compliance.policies;
   // Legacy profiles fold into the same merge — a Settings Catalog policy and
   // a legacy Device Restrictions profile writing the same real setting need
@@ -141,6 +147,7 @@ export async function buildReport(token: string, flow: string, tenant: string, b
     groups,
     policies: seen,
     ...(unreadable.length ? { unreadable: unreadable.sort() } : {}),
+    ...(Object.keys(notScanned).length ? { notScanned } : {}),
   };
 }
 

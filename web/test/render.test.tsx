@@ -210,6 +210,14 @@ test("the sync status names the kinds of policy the last scan couldn't read", ()
   assert.doesNotMatch(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} />), /Not read/);
 });
 
+test("the sync status counts the policies the scan doesn't read at all", () => {
+  const html = renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance"]} notScanned={{ intents: 2, administrativeTemplates: 1, otherProfiles: 4 }} />);
+  assert.match(
+    html,
+    /Not read: compliance policies, 2 security baseline and Endpoint Security policies from older templates, 1 Administrative Templates profile and 4 device configuration profiles of other types/,
+  );
+});
+
 test("the state buttons count what the search and platform leave; the stats above count everything", () => {
   const camera = { ...entry, key: "cam", name: "Allow Camera", category: "Camera", platform: "windows10", state: "Differs from baseline" as const };
   const list = [

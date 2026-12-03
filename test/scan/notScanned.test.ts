@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { fetchLegacyDeviceConfigurations } from "../../src/scan/deviceConfigurations.js";
+import { countNotScanned } from "../../src/scan/notScanned.js";
+
+const realFetch = global.fetch;
+afterEach(() => {
+  global.fetch = realFetch;
+});
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+test("countNotScanned: intents and Administrative Templates profiles, counted — one the scanner can't read is left out, not taken as none", async () => {
+  global.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes("/deviceManagement/intents")) return json({ value: [{ id: "i1" }, { id: "i2" }] });
+    if (u.includes("/deviceManagement/groupPolicyConfigurations")) return json({ error: { code: "Forbidden", message: "no" } }, 403);
+    throw new Error(`unexpected fetch: ${u}`);
+  }) as typeof fetch;
+  assert.deepEqual(await countNotScanned("token"), { intents: 2 });
+});
+
+test("fetchLegacyDeviceConfigurations: says how many profiles are of a type it doesn't read", async () => {
+  global.fetch = (async (url: string | URL) => {
+    const u = String(url);
+    if (u.includes("/deviceManagement/deviceConfigurations?")) {
+      return json({
+        value: [
+          { id: "a", displayName: "Endpoint protection", "@odata.type": "#microsoft.graph.windows10EndpointProtectionConfiguration", assignments: [] },
+          { id: "b", displayName: "iOS restrictions", "@odata.type": "#microsoft.graph.iosGeneralDeviceConfiguration", assignments: [] },
+          { id: "c", displayName: "Restrictions", "@odata.type": "#microsoft.graph.windows10GeneralConfiguration", assignments: [] },
+        ],
+      });
+    }
+    throw new Error(`unexpected fetch: ${u}`);
+  }) as typeof fetch;
+  let unread = -1;
+  await fetchLegacyDeviceConfigurations("token", (count) => (unread = count));
+  assert.equal(unread, 2);
+});

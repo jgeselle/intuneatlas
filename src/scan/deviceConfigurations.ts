@@ -95,8 +95,10 @@ function findOptionItemId(options: Map<string, string> | undefined, matches: (te
   return undefined;
 }
 
-export async function fetchLegacyDeviceConfigurations(token: string): Promise<RawPolicy[]> {
+/** `unread` is told how many profiles are of a type the scan doesn't read (see scan/notScanned.ts). */
+export async function fetchLegacyDeviceConfigurations(token: string, unread?: (count: number) => void): Promise<RawPolicy[]> {
   const configs = await graphGetAll<GraphDeviceConfiguration>(token, "/deviceManagement/deviceConfigurations?$expand=Assignments");
+  unread?.(configs.filter((c) => c["@odata.type"] !== WINDOWS10_GENERAL_CONFIGURATION && c["@odata.type"] !== WINDOWS10_CUSTOM_CONFIGURATION).length);
 
   const relevant = configs.filter((c) => c["@odata.type"] === WINDOWS10_GENERAL_CONFIGURATION);
 

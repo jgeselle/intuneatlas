@@ -686,7 +686,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
           {session && (
             <div className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
               <ReminderBell reminders={reminders} canEdit={canNote} onOpen={(key) => setOpen({ type: "setting", key })} onDone={completeReminder} onSnooze={snoozeReminder} placement="bar" />
-              <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} compact />
+              <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} compact />
               <AccountMenu session={session} tenant={report.tenantName || report.tenant} />
             </div>
           )}
@@ -746,10 +746,10 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
         {/* wide layouts: sync and identity settle at the foot of the rail */}
         <div className="mt-auto hidden border-t border-teal-800 px-3 py-3 lg:block">
           <div className={"justify-center " + (railCollapsed && !syncFullShown ? "flex" : "hidden")}>
-            <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} compact />
+            <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} compact />
           </div>
           <div className={railCollapsed && !syncFullShown ? "hidden" : ""}>
-            <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} statusVisible={syncStatusVisible} canSync={canScan} unreadable={report.unreadable} />
+            <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} statusVisible={syncStatusVisible} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} />
           </div>
           {session && (
             <div className="mt-3 border-t border-teal-800 pt-3">

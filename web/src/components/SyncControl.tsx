@@ -11,6 +11,8 @@ interface SyncControlProps {
   canSync?: boolean;
   /** Kinds of policy the last scan wasn't allowed to read: the scanner's Intune role has no read access to them. */
   unreadable?: string[];
+  /** Policies the scan doesn't read at all, counted (see src/scan/notScanned.ts). */
+  notScanned?: { intents?: number; administrativeTemplates?: number; otherProfiles?: number };
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -20,17 +22,28 @@ const KIND_LABELS: Record<string, string> = {
   enrollment: "enrollment configurations",
 };
 
-/** "Not read: compliance policies and enrollment configurations" — what the last scan's role couldn't read. */
-function unreadableLabel(kinds: string[]): string {
-  const labels = kinds.map((kind) => KIND_LABELS[kind] ?? kind);
+const counted = (count: number | undefined, one: string, many: string) => (count ? [`${count} ${count === 1 ? one : many}`] : []);
+
+/**
+ * "Not read: compliance policies and 2 Administrative Templates profiles" — what the last scan's role
+ * couldn't read, and what the scan doesn't read at all. A setting configured only there shows as Missing.
+ */
+function notReadLabel(kinds: string[], notScanned: NonNullable<SyncControlProps["notScanned"]>): string {
+  const labels = [
+    ...kinds.map((kind) => KIND_LABELS[kind] ?? kind),
+    ...counted(notScanned.intents, "security baseline or Endpoint Security policy from an older template", "security baseline and Endpoint Security policies from older templates"),
+    ...counted(notScanned.administrativeTemplates, "Administrative Templates profile", "Administrative Templates profiles"),
+    ...counted(notScanned.otherProfiles, "device configuration profile of another type", "device configuration profiles of other types"),
+  ];
+  if (labels.length === 0) return "";
   return "Not read: " + (labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0]);
 }
 
-function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [] }: SyncControlProps) {
+function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [], notScanned = {} }: SyncControlProps) {
   const dot = syncing ? "animate-pulse bg-teal-300" : syncedAgo >= 60 ? "bg-amber-400" : "bg-teal-400";
   const disabled = syncing || !canSync;
   const deniedTitle = "Sign in to scan the tenant.";
-  const notRead = unreadable.length > 0 ? unreadableLabel(unreadable) : "";
+  const notRead = notReadLabel(unreadable, notScanned);
 
   if (compact) {
     return (

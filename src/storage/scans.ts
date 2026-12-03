@@ -62,7 +62,7 @@ export function recordScan(report: ScanReport): void {
         report.legacyPolicyCount,
         report.baselineDefinitions ? JSON.stringify(report.baselineDefinitions) : null,
         report.groups ? JSON.stringify(report.groups) : null,
-        report.policies ? JSON.stringify({ policies: report.policies, unreadable: report.unreadable ?? [] }) : null,
+        report.policies ? JSON.stringify({ policies: report.policies, unreadable: report.unreadable ?? [], notScanned: report.notScanned ?? {} }) : null,
       );
     const scanId = scanResult.lastInsertRowid;
 
@@ -112,9 +112,9 @@ export function recordScan(report: ScanReport): void {
   }
 }
 
-function policiesFrom(json: string): Pick<ScanReport, "policies" | "unreadable"> {
-  const { policies, unreadable } = JSON.parse(json) as Required<Pick<ScanReport, "policies" | "unreadable">>;
-  return { policies, ...(unreadable.length ? { unreadable } : {}) };
+function policiesFrom(json: string): Pick<ScanReport, "policies" | "unreadable" | "notScanned"> {
+  const { policies, unreadable, notScanned } = JSON.parse(json) as Required<Pick<ScanReport, "policies" | "unreadable" | "notScanned">>;
+  return { policies, ...(unreadable.length ? { unreadable } : {}), ...(notScanned && Object.keys(notScanned).length ? { notScanned } : {}) };
 }
 
 /** Reconstructs the same ScanReport shape the rest of the codebase already expects — callers don't need to know storage changed underneath. */
