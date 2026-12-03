@@ -1,6 +1,7 @@
 import { isComplianceDefinition } from "../scan/complianceSettings.js";
+import { canOverlap } from "../scan/targets.js";
 import { definitionIdsIn, hydrateNode, renderNode } from "../scan/settingValue.js";
-import type { BaselineCheck, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../scan/types.js";
+import type { BaselineCheck, GroupDirectory, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../scan/types.js";
 import { compareValues, type Difference } from "./compare.js";
 import type { BaselineRule } from "./types.js";
 
@@ -39,6 +40,13 @@ export interface BaselineDefinitions {
  * group (`oneAudience`: every policy in it reaches that group), or two
  * policies have identical assignments.
  *
+ * A setting with sub-settings (a group) can be split between policies:
+ * one sets some of them, another the rest. That's no conflict — Intune
+ * judges each sub-setting on its own — and a device gets them all. So
+ * each policy is judged by what devices that get it end up with: its own
+ * sub-settings together with those of every other assigned policy that
+ * can reach the same devices.
+ *
  * The verdict is always recomputed from scratch (state, recs and checks),
  * never carried over from whatever the entry came in with.
  */
@@ -46,7 +54,7 @@ export function applyBaselines(
   entries: SettingIndexEntry[],
   rules: BaselineRule[],
   definitions?: BaselineDefinitions,
-  options: { oneAudience?: boolean } = {},
+  options: { oneAudience?: boolean; groups?: GroupDirectory } = {},
 ): SettingIndexEntry[] {
   const byDefinition = groupBy(rules, (rule) => rule.definitionId);
 
@@ -69,11 +77,20 @@ export function applyBaselines(
     const current = entry.values[0] ?? "";
     const addsUp = isComplianceDefinition(entry.definitionId);
     const sameAudience = (a: SettingIndexSource, b: SettingIndexSource) => options.oneAudience === true || JSON.stringify(a.targets) === JSON.stringify(b.targets);
+    // A policy's value with the sub-settings the other policies its devices may get add to it.
+    const received = (source: SettingIndexSource): SettingValueNode | undefined =>
+      assigned.reduce<SettingValueNode | undefined>(
+        (value, other) =>
+          other === source || !value || !other.structured || !(options.oneAudience || !source.targets || !other.targets || canOverlap(source.targets, other.targets, options.groups))
+            ? value
+            : combine(value, other.structured),
+        source.structured,
+      );
 
     const judged = perPack.map((alternatives) => {
       const outcomes = alternatives.map((rule) => {
         const expected = hydrateNode(rule.expected, schemas);
-        const perSource = assigned.map((source) => ({ source, differences: compareValues(expected, source.structured, rule.compare) }));
+        const perSource = assigned.map((source) => ({ source, differences: compareValues(expected, received(source), rule.compare) }));
         const met = perSource.filter((s) => s.differences.length === 0);
         // A compliance policy asking for less doesn't count against the baseline where another, for the same devices, meets it.
         const held = addsUp ? perSource.filter((s) => s.differences.length > 0 && !met.some((m) => sameAudience(m.source, s.source))) : perSource;
@@ -209,4 +226,29 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
     else groups.set(k, [item]);
   }
   return groups;
+}
+
+/**
+ * Two policies' values of one setting, as a device that gets both ends up
+ * with them: the sub-settings of each, together. Where both set one, the
+ * first's stands — they agree, or it would be a conflict.
+ */
+export function combine(a: SettingValueNode, b: SettingValueNode): SettingValueNode {
+  const children = (mine: SettingValueNode[], theirs: SettingValueNode[]) => [
+    ...mine.map((child) => {
+      const same = theirs.find((other) => other.definitionId === child.definitionId);
+      return same ? combine(child, same) : child;
+    }),
+    ...theirs.filter((other) => !mine.some((child) => child.definitionId === other.definitionId)),
+  ];
+  if (a.definitionId !== b.definitionId) return a;
+  if (a.kind === "group" && b.kind === "group") return { ...a, children: children(a.children, b.children) };
+  if (a.kind === "groupCollection" && b.kind === "groupCollection" && a.groups.length === 1 && b.groups.length === 1) {
+    return { ...a, groups: [children(a.groups[0], b.groups[0])] };
+  }
+  if (a.kind === "choice" && b.kind === "choice" && a.optionId === b.optionId) {
+    const merged = children(a.children ?? [], b.children ?? []);
+    return merged.length ? { ...a, children: merged } : a;
+  }
+  return a;
 }

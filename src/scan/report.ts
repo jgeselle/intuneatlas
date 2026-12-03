@@ -178,7 +178,7 @@ export function applyBaselinesToReport(report: ScanReport, baselineRules: Baseli
     schemas: { ...compliance.schemas, ...report.baselineDefinitions?.schemas },
     info: { ...compliance.info, ...report.baselineDefinitions?.info },
   };
-  const evaluated = applyBaselines(rawSettings, activeRules, definitions, { oneAudience: Boolean(report.scopedToGroup) });
+  const evaluated = applyBaselines(rawSettings, activeRules, definitions, { oneAudience: Boolean(report.scopedToGroup), ...(report.groups ? { groups: report.groups } : {}) });
   // Synthetic "Missing" entries for baseline rules with no matching
   // setting anywhere in the tenant — appended for display only, after
   // belowBaselineCount is computed from the real scanned entries, so that

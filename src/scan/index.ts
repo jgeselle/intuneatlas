@@ -1,6 +1,6 @@
 import { isDeployed } from "./assignments.js";
 import { canOverlap } from "./targets.js";
-import type { GroupDirectory, RawPolicy, SettingIndexEntry, SettingIndexSource, SettingIndexState, SettingSchema } from "./types.js";
+import type { GroupDirectory, RawPolicy, SettingIndexEntry, SettingIndexSource, SettingIndexState, SettingSchema, SettingValueNode } from "./types.js";
 
 interface IndexBucket {
   name: string;
@@ -124,11 +124,62 @@ export function summarizeSources(
   const values = Array.from(new Set([...deployedValues, ...sources.map((s) => s.value)]));
   // Only policies that are assigned can disagree with each other: an unassigned one reaches nothing.
   const conflict = options.conflicts !== false && deployedSources.some((a, i) =>
-    deployedSources.slice(i + 1).some((b) => a.value !== b.value && (!a.targets || !b.targets || canOverlap(a.targets, b.targets, groups))),
+    deployedSources.slice(i + 1).some((b) => disagree(a, b) && (!a.targets || !b.targets || canOverlap(a.targets, b.targets, groups))),
   );
 
   let state: SettingIndexState = "Not checked";
   if (conflict) state = "Conflict";
   else if (deployedSources.length === 0) state = "Not assigned";
   return { values, conflict, state };
+}
+
+/**
+ * Whether two policies set a setting differently, the way Intune decides
+ * it: per CSP node. A group's sub-settings are each a node of their own,
+ * so two policies that set different sub-settings of the same group, and
+ * the shared ones alike, don't conflict — only a sub-setting both set,
+ * to different values, does. Without the structure, the values as shown.
+ */
+function disagree(a: SettingIndexSource, b: SettingIndexSource): boolean {
+  const left = a.structured && nodesOf(a.structured);
+  const right = b.structured && nodesOf(b.structured);
+  if (!left || !right) return a.value !== b.value;
+  for (const [path, value] of left) {
+    if (right.has(path) && right.get(path) !== value) return true;
+  }
+  return false;
+}
+
+/** Every node a value sets, by its path of definition ids — or undefined where a part of it isn't known. */
+function nodesOf(node: SettingValueNode, prefix = "", into = new Map<string, string>()): Map<string, string> | undefined {
+  const path = `${prefix}/${node.definitionId}`;
+  switch (node.kind) {
+    case "simple":
+      into.set(path, JSON.stringify(node.value));
+      return into;
+    case "choice":
+      into.set(path, node.optionId);
+      for (const child of node.children ?? []) if (!nodesOf(child, path, into)) return undefined;
+      return into;
+    // A list is written as one node, whole.
+    case "simpleCollection":
+      into.set(path, JSON.stringify([...node.items].map(String).sort()));
+      return into;
+    case "choiceCollection":
+      into.set(path, JSON.stringify(node.items.map((item) => item.optionId).sort()));
+      return into;
+    case "group":
+      for (const child of node.children) if (!nodesOf(child, path, into)) return undefined;
+      return into;
+    case "groupCollection":
+      // One instance (WHfB's per-tenant group, say): its sub-settings, each a node. More than one: the list, whole.
+      if (node.groups.length === 1) {
+        for (const child of node.groups[0]) if (!nodesOf(child, path, into)) return undefined;
+        return into;
+      }
+      into.set(path, JSON.stringify(node.groups));
+      return into;
+    case "unknown":
+      return undefined;
+  }
 }
