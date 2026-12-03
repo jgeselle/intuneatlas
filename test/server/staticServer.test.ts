@@ -842,6 +842,42 @@ test("sign-in: someone opening a shared link before signing in ends up at that l
   }
 });
 
+test("sign-in: with a redirect URI of its own, Entra is sent that, and sign-in completes at its path — at \"/\" only with a code and state", async () => {
+  const port = 18952;
+  const redirects: string[] = [];
+  const { server } = await startServer({
+    report: null,
+    host: "0.0.0.0",
+    startPort: port,
+    redirectUri: `http://localhost:${port}`,
+    session: mockSession({
+      loginRedirectUrl: async (redirect: string) => {
+        redirects.push(redirect);
+        return "https://login.example.com/authorize";
+      },
+      completeLogin: async ({ redirectUri }) => {
+        redirects.push(redirectUri);
+        return { sessionId: "s1", identity: { id: "oid", name: "A", email: "a@x.com", role: "viewer" } };
+      },
+    }),
+  });
+  const get = (path: string) => fetch(`http://127.0.0.1:${port}${path}`, { redirect: "manual" });
+  try {
+    await get("/auth/login");
+    const back = await get("/?code=c&state=s");
+    assert.equal(back.status, 302);
+    assert.match(back.headers.get("set-cookie") ?? "", /=/, "signed in");
+    assert.deepEqual(redirects, [`http://localhost:${port}`, `http://localhost:${port}`], "the same address both ways, as Entra compares it");
+
+    // The page itself, and the old callback path, are no sign-in.
+    assert.equal((await get("/?page=settings")).headers.get("location"), "/auth/login?return=%2F%3Fpage%3Dsettings");
+    assert.equal((await get("/auth/callback?code=c&state=s")).headers.get("location"), "/auth/login");
+    assert.equal(redirects.length, 2);
+  } finally {
+    server.close();
+  }
+});
+
 test("appPath: only a path on this server is gone back to — never another site, never sign-in itself", () => {
   assert.equal(appPath("/?page=changes"), "/?page=changes");
   for (const bad of ["https://evil.example/", "//evil.example/x", "/\\evil.example", "evil", "/auth/login?return=/", "/x\nSet-Cookie: a=b", "", undefined, null]) {

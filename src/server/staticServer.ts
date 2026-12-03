@@ -17,6 +17,21 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
   const host = options.host ?? "127.0.0.1";
   const session = options.session;
 
+  /** Where sign-in sends the browser back to: the address given, or this server's own /auth/callback. */
+  function redirectUriFor(req: IncomingMessage): string {
+    return options.redirectUri ?? `${requestOrigin(req)}/auth/callback`;
+  }
+
+  /** Whether a request is Entra sending the browser back. At "/" — a given address without a path — only with a code and state, since that's also the app's own page. */
+  const callbackPath = options.redirectUri ? new URL(options.redirectUri).pathname : "/auth/callback";
+  function isCallback(url: string | undefined): boolean {
+    if (!url) return false;
+    const parsed = new URL(url, "http://x");
+    if (parsed.pathname !== callbackPath) return false;
+    // An error from Entra comes back with a state too, and no code.
+    return callbackPath !== "/" || (parsed.searchParams.has("state") && (parsed.searchParams.has("code") || parsed.searchParams.has("error")));
+  }
+
   function requestOrigin(req: IncomingMessage): string {
     const proto = (req.headers["x-forwarded-proto"] as string | undefined) ?? "http";
     return `${proto}://${req.headers.host}`;
@@ -86,13 +101,13 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
       }
       if (req.method === "GET" && (req.url === "/auth/login" || req.url?.startsWith("/auth/login?"))) {
         const returnTo = appPath(new URL(req.url, "http://x").searchParams.get("return"));
-        const url = await session.loginRedirectUrl(`${requestOrigin(req)}/auth/callback`, returnTo);
+        const url = await session.loginRedirectUrl(redirectUriFor(req), returnTo);
         res.writeHead(302, { Location: url });
         res.end();
         return;
       }
-      if (req.method === "GET" && req.url?.startsWith("/auth/callback")) {
-        await handleCallback(req, res, session, requestOrigin);
+      if (req.method === "GET" && isCallback(req.url)) {
+        await handleCallback(req, res, session, requestOrigin, redirectUriFor(req));
         return;
       }
       if (req.method === "GET" && req.url === "/auth/logout") {

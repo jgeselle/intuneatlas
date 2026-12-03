@@ -154,6 +154,10 @@ program
     "Interface to bind to (default: 127.0.0.1, this machine only). Anything else — e.g. 0.0.0.0 — shares it with a team; each teammate signs in with their own Microsoft account.",
   )
   .option(
+    "--redirect-uri <url>",
+    "Where Entra sends you back after sign-in, if your app registration can't have http://localhost:7878/auth/callback — e.g. http://localhost:7878 matches a registered http://localhost. Open the app at that same address.",
+  )
+  .option(
     "--persist",
     "Register this exact command to run in the background, starting at boot and restarting on failure (Windows: Scheduled Task as SYSTEM; Linux: systemd service as root). Requires --tenant, --client-id, and an elevated/root shell — the background service can't prompt for either at boot, or read the client ID saved for your own interactive login.",
     false,
@@ -176,6 +180,7 @@ program
         report: opts.report,
         baseline: opts.baseline,
         host: opts.host,
+        redirectUri: opts.redirectUri,
         version: program.version(),
       });
     }),

@@ -6,6 +6,7 @@ export async function handleCallback(
   res: ServerResponse,
   session: WebSessionManager,
   requestOrigin: (req: IncomingMessage) => string,
+  redirectUri: string,
 ): Promise<void> {
   const url = new URL(req.url ?? "", requestOrigin(req));
   const code = url.searchParams.get("code");
@@ -17,7 +18,7 @@ export async function handleCallback(
   }
 
   try {
-    const { sessionId, returnTo } = await session.completeLogin({ code, state, redirectUri: `${requestOrigin(req)}/auth/callback` });
+    const { sessionId, returnTo } = await session.completeLogin({ code, state, redirectUri });
     res.writeHead(302, { Location: appPath(returnTo) ?? "/", "Set-Cookie": session.sessionCookie(sessionId, requestOrigin(req).startsWith("https://")) });
     res.end();
   } catch (err) {

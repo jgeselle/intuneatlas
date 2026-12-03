@@ -40,6 +40,8 @@ export interface UiOptions {
   baseline?: string;
   /** Interface to bind to (default: 127.0.0.1, this machine only). */
   host?: string;
+  /** Where Entra sends the browser back after sign-in, instead of this server's /auth/callback. */
+  redirectUri?: string;
   /** This build's version, for the UI to show. */
   version?: string;
 }
@@ -63,6 +65,7 @@ export async function runUi(options: UiOptions): Promise<void> {
   // INTUNEATLAS_HOST and INTUNEATLAS_TENANT_ID stand in for --host and --tenant (and
   // INTUNEATLAS_CLIENT_ID, read by resolveClientId, for --client-id); INTUNEATLAS_PORT moves it off 7878.
   const host = options.host ?? process.env.INTUNEATLAS_HOST ?? "127.0.0.1";
+  const redirectUri = checkRedirectUri(options.redirectUri ?? process.env.INTUNEATLAS_REDIRECT_URI);
   const staticReport = await resolveStaticReport(options);
 
   // As a container's main process nothing ends this on SIGTERM unless it says so itself —
@@ -91,6 +94,7 @@ export async function runUi(options: UiOptions): Promise<void> {
     report: staticReport ? enrichReport(staticReport) : null,
     ...(options.version ? { version: options.version } : {}),
     host,
+    ...(redirectUri ? { redirectUri } : {}),
     // 7878 unless told otherwise — for a platform that dictates the port its containers listen on.
     ...(Number(process.env.INTUNEATLAS_PORT) > 0 ? { startPort: Number(process.env.INTUNEATLAS_PORT) } : {}),
     session,
@@ -191,6 +195,25 @@ async function runViewerTriggeredScan(tenantId: string, graphToken: string, base
  * attaches the full discovered pack list too so the picker always has
  * something to show regardless of what's currently selected.
  */
+/**
+ * A redirect URI as Entra will compare it: http or https, nothing after
+ * the path. Its address is also where the app has to be opened, since
+ * the sign-in cookie is set there.
+ */
+function checkRedirectUri(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`--redirect-uri isn't an address: ${value}`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("--redirect-uri must start with http:// or https://.");
+  if (url.search || url.hash) throw new Error("--redirect-uri can't have a ? or # part.");
+  // Kept as typed: Entra compares it as text, and "http://localhost:7878" is not "http://localhost:7878/".
+  return value;
+}
+
 /** What the report knows of settings' names and labels: the scan's own, and those looked up for the baselines. */
 function schemasOf(report: RawEnrichedReport): Record<string, SettingSchema> {
   const schemas: Record<string, SettingSchema> = { ...report.baselineDefinitions?.schemas };

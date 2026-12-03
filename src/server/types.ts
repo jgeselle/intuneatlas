@@ -41,6 +41,14 @@ export interface StartServerOptions {
   /** Interface to bind to. Defaults to loopback-only; anything else is a shared/team deployment. */
   host?: string;
   /**
+   * Where Entra sends the browser back after sign-in, when not this
+   * server's own /auth/callback — for an app registration that can't have
+   * that address added. Its path is then where sign-in completes; a bare
+   * "http://localhost:7878" (path "/") matches a registered "http://localhost",
+   * as Entra ignores a localhost address's port.
+   */
+  redirectUri?: string;
+  /**
    * There's exactly one way in: a real per-browser Entra sign-in (see
    * src/auth/webSession.ts), gating every route — including the page itself
    * — whether this is running solo on a laptop or exposed for a team. What
