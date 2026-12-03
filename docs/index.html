@@ -463,13 +463,13 @@
         </p>
         <ol>
           <li>Download or export the baseline and unpack it to a folder.</li>
-          <li>In the web UI, open <strong>Baselines</strong> and choose that folder. Files that aren't Settings Catalog or compliance policies are ignored.</li>
-          <li>Say which release it is: the source (<code>OIB</code>), the baseline (<code>Windows</code>), its version (<code>4.0.1</code>) and the day it was released. Then add it. Adding needs the Admin role.</li>
+          <li>In the web UI, open <strong>Baselines</strong> and choose that folder, or the <code>.zip</code> as downloaded. Files that aren't Settings Catalog or compliance policies are ignored.</li>
+          <li>Say which release it is: the source (<code>OIB</code>), the baseline (<code>Windows</code>), its version (<code>4.0.1</code>) and the day it was released. Then add it. Adding needs an Intune or Global Administrator.</li>
           <li>Sync the tenant once, so settings the baseline expects but your tenant lacks get their names.</li>
         </ol>
         <p>
-          Baselines live in <code>~/.intuneatlas/baselines/&lt;source&gt;/&lt;baseline&gt;-&lt;version&gt;/</code> and survive
-          updates. You can also copy a folder there yourself. Each signed-in user chooses which baselines are active for them.
+          Each tenant has its own baselines, in <code>~/.intuneatlas/tenants/&lt;tenant-id&gt;/baselines/&lt;source&gt;/&lt;baseline&gt;-&lt;version&gt;/</code>,
+          and they survive updates. You can also copy a folder there yourself. Each signed-in user chooses which baselines are active for them.
         </p>
         <p>
           A baseline is a floor: a setting meets it when everything the baseline specifies is there, and

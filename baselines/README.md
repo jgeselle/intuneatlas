@@ -6,10 +6,10 @@ converted.
 
 Nothing ships in this folder. It is replaced on every update, so put your own
 baselines in your user folder instead. Each tenant has its own, named by the
-tenant id or domain IntuneAtlas was started with (`--tenant`), lower-cased:
+tenant's id (a domain given to `--tenant` is looked up):
 
-- Windows: `%USERPROFILE%\.intuneatlas\tenants\<tenant>\baselines`
-- Linux/macOS: `~/.intuneatlas/tenants/<tenant>/baselines`
+- Windows: `%USERPROFILE%\.intuneatlas\tenants\<tenant-id>\baselines`
+- Linux/macOS: `~/.intuneatlas/tenants/<tenant-id>/baselines`
 
 ## Layout
 
