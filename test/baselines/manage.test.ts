@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { deflateRawSync } from "node:zlib";
 import { loadBaselines } from "../../src/baselines/loader.js";
 import { addPack, BaselineInputError, removePack, renamePack } from "../../src/baselines/manage.js";
 
@@ -25,6 +26,59 @@ async function withRoot(run: (root: string) => Promise<void>): Promise<void> {
 const b64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
 const policy = (name: string, id: string) =>
   b64(JSON.stringify({ name, platforms: "windows10", settings: [{ settingInstance: { settingDefinitionId: id, choiceSettingValue: { value: `${id}_1`, children: [] } } }] }));
+
+/** A .zip as a browser would upload it, deflated the way zip tools do — written here, so the test needs no zip tool. */
+function zipOf(files: Record<string, string>): string {
+  const local: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [path, text] of Object.entries(files)) {
+    const name = Buffer.from(path, "utf8");
+    const data = deflateRawSync(Buffer.from(text, "utf8"));
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50, 0);
+    header.writeUInt16LE(8, 8);
+    header.writeUInt32LE(data.length, 18);
+    header.writeUInt32LE(Buffer.byteLength(text), 22);
+    header.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(8, 10);
+    entry.writeUInt32LE(data.length, 20);
+    entry.writeUInt32LE(Buffer.byteLength(text), 24);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(offset, 42);
+    local.push(header, name, data);
+    central.push(entry, name);
+    offset += header.length + name.length + data.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, directory, end]).toString("base64");
+}
+
+test("addPack: a baseline uploaded as the .zip it was downloaded as — its wrapping folder left out, only policies and baseline.yml kept", async () => {
+  await withRoot(async (root) => {
+    const zip = zipOf({
+      "OpenIntuneBaseline-windows-v4.0.1/WINDOWS/IntuneManagement/SettingsCatalog/defender.json": Buffer.from(policy("Defender", "tamper"), "base64").toString(),
+      "OpenIntuneBaseline-windows-v4.0.1/baseline.yml": "settings: {}\n",
+      "OpenIntuneBaseline-windows-v4.0.1/README.md": "# docs",
+      "OpenIntuneBaseline-windows-v4.0.1/../../escape.json": Buffer.from(policy("Escape", "x"), "base64").toString(),
+    });
+    const pack = await addPack(root, { source: "OIB", baseline: "Windows", version: "4.0.1", files: [{ path: "OpenIntuneBaseline-windows-v4.0.1.zip", contentBase64: zip }] });
+    assert.equal(existsSync(join(root, pack, "WINDOWS/IntuneManagement/SettingsCatalog/defender.json")), true);
+    assert.equal(existsSync(join(root, pack, "README.md")), false);
+    assert.match(await readFile(join(root, pack, "baseline.yml"), "utf8"), /name: OIB Windows 4\.0\.1/);
+    assert.deepEqual((await loadBaselines(root)).map((r) => r.definitionId), ["tamper"]);
+
+    await assert.rejects(addPack(root, { source: "OIB", baseline: "Windows", version: "4.0.2", files: [{ path: "broken.zip", contentBase64: b64("not a zip") }] }), /couldn't be read as a \.zip/);
+  });
+});
 
 test("addPack: writes the exported policies under source/version and makes them loadable", async () => {
   await withRoot(async (root) => {

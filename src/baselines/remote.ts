@@ -116,8 +116,8 @@ export function readTar(tar: Buffer): ArchiveEntry[] {
   return entries;
 }
 
-/** The files of a .zip, stored or deflated — read from its central directory. */
-export function readZip(zip: Buffer): ArchiveEntry[] {
+/** The files of a .zip, stored or deflated — read from its central directory. `maxEntryBytes` caps what one file may unpack to. */
+export function readZip(zip: Buffer, maxEntryBytes?: number): ArchiveEntry[] {
   let end = zip.length - 22;
   while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
   if (end < 0) throw new Error("That .zip file is damaged or incomplete.");
@@ -140,7 +140,7 @@ export function readZip(zip: Buffer): ArchiveEntry[] {
     const dataStart = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
     const raw = zip.subarray(dataStart, dataStart + compressedSize);
     if (method !== 0 && method !== 8) continue; // a compression nobody uses for this; the file is simply not read
-    entries.push({ path, data: method === 0 ? Buffer.from(raw) : inflateRawSync(raw) });
+    entries.push({ path, data: method === 0 ? Buffer.from(raw) : inflateRawSync(raw, maxEntryBytes ? { maxOutputLength: maxEntryBytes } : {}) });
   }
   return entries;
 }

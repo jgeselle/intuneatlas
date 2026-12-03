@@ -3,8 +3,9 @@ import { mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { dump, load } from "js-yaml";
 import { ANNOTATIONS_FILE, isDay, isExportedPolicy } from "./loader.js";
+import { readZip } from "./remote.js";
 
-/** One file of an uploaded baseline: where it sat inside the chosen folder, and its bytes. */
+/** One file of an uploaded baseline: where it sat inside the chosen folder, and its bytes — or a .zip of the whole baseline. */
 export interface UploadedFile {
   path: string;
   contentBase64: string;
@@ -87,19 +88,20 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
   const dir = packDir(root, pack);
   if (existsSync(dir)) throw new BaselineInputError(`A baseline "${pack}" already exists. Remove it first, or use a different version.`);
   if (!Array.isArray(input.files) || input.files.length === 0) throw new BaselineInputError("No files were uploaded.");
-  if (input.files.length > MAX_FILES) throw new BaselineInputError(`Too many files (${input.files.length}; the limit is ${MAX_FILES}).`);
+  const files = input.files.flatMap(unzipped);
+  if (files.length > MAX_FILES) throw new BaselineInputError(`Too many files (${files.length}; the limit is ${MAX_FILES}).`);
 
   const toWrite: Array<{ target: string; bytes: Buffer }> = [];
   let total = 0;
   let policies = 0;
-  for (const file of input.files) {
+  for (const file of files) {
     const segments = safeSegments(file.path);
     if (!segments) continue;
     const name = segments[segments.length - 1];
     const isAnnotations = segments.length === 1 && name === ANNOTATIONS_FILE;
     if (!/\.json$/i.test(name) && !isAnnotations) continue;
 
-    const bytes = Buffer.from(String(file.contentBase64 ?? ""), "base64");
+    const bytes = "bytes" in file ? file.bytes : Buffer.from(String(file.contentBase64 ?? ""), "base64");
     total += bytes.length;
     if (total > MAX_TOTAL_BYTES) throw new BaselineInputError(`The upload is too large (over ${MAX_TOTAL_BYTES / 1_000_000} MB of policy files).`);
     if (!isAnnotations && isExportedPolicy(bytes)) policies++;
@@ -119,6 +121,27 @@ export async function addPack(root: string, input: AddPackInput): Promise<string
   // Without a name of its own, a release is called what was typed for it — "OIB Windows 4.0.1".
   await writeAnnotationFields(dir, { name: input.name?.trim() || `${String(input.source).trim()} ${release.baseline} ${release.version}`, ...release });
   return pack;
+}
+
+/**
+ * An uploaded .zip as the files in it — a baseline as it's downloaded
+ * ("OpenIntuneBaseline-windows-v4.0.1.zip"). A folder that holds
+ * everything in it is the zip's wrapping, not part of the baseline, and is
+ * left out, so a baseline.yml inside it counts as at the top. Any other
+ * file passes through as it is.
+ */
+function unzipped(file: UploadedFile): Array<UploadedFile | { path: string; bytes: Buffer }> {
+  if (!/\.zip$/i.test(String(file.path ?? ""))) return [file];
+  let entries: Array<{ path: string; data: Buffer }>;
+  try {
+    entries = readZip(Buffer.from(String(file.contentBase64 ?? ""), "base64"), MAX_TOTAL_BYTES);
+  } catch {
+    throw new BaselineInputError(`"${file.path}" couldn't be read as a .zip file.`);
+  }
+  const paths = entries.map((entry) => entry.path.split(/[\\/]+/).filter(Boolean));
+  const top = paths[0]?.[0];
+  const wrapped = top !== undefined && paths.every((segments) => segments.length > 1 && segments[0] === top);
+  return entries.map((entry, i) => ({ path: (wrapped ? paths[i].slice(1) : paths[i]).join("/"), bytes: entry.data }));
 }
 
 /** The release an added pack is, checked: a baseline, a version and a real date. */

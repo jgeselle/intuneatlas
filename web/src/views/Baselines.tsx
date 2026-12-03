@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { FolderOpen, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
+import { FileZip, FolderOpen, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { PageSubtitle, Empty, dayLabel } from "../components/bits.js";
 import { platformLabel } from "../lib/format.js";
 import type { BaselinePack, Scope, Session, SettingIndexEntry } from "../types.js";
@@ -73,9 +73,10 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
   const [version, setVersion] = useState("");
   const [released, setReleased] = useState(today);
   const [name, setName] = useState("");
-  const [picked, setPicked] = useState<{ folder: string; files: Array<{ file: File; path: string }>; skipped: number } | null>(null);
+  const [picked, setPicked] = useState<{ folder: string; files: Array<{ file: File; path: string }>; skipped: number; zip?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const zipRef = useRef<HTMLInputElement>(null);
 
   function onPick(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? []).map((file) => {
@@ -86,6 +87,15 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
     const kept = files.filter(({ path }) => /\.json$/i.test(path) || path === "baseline.yml");
     const folder = files[0]?.file.webkitRelativePath?.split("/")[0] ?? "";
     setPicked({ folder, files: kept, skipped: files.length - kept.length });
+    if (zipRef.current) zipRef.current.value = "";
+  }
+
+  // A baseline as it's downloaded: the server unpacks it and keeps what it would keep from a folder.
+  function onPickZip(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPicked({ folder: file.name, files: [{ file, path: file.name }], skipped: 0, zip: true });
+    if (inputRef.current) inputRef.current.value = "";
   }
 
   // The baselines already under this source, offered as you type: a new release of one of them joins its line.
@@ -107,6 +117,7 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
         setName("");
         setPicked(null);
         if (inputRef.current) inputRef.current.value = "";
+        if (zipRef.current) zipRef.current.value = "";
       }
     } finally {
       setBusy(false);
@@ -117,7 +128,7 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
     <form onSubmit={submit} className="rounded-lg border border-stone-200 bg-surface p-4">
       <h2 className="text-sm font-semibold">Add a baseline</h2>
       <p className="mt-1 text-xs leading-relaxed text-stone-500">
-        A folder of Settings Catalog policies exported from Intune as JSON. Other files in the folder are ignored.
+        A folder of Settings Catalog policies exported from Intune as JSON, or a .zip of one. Other files are ignored.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -127,12 +138,21 @@ function AddBaseline({ packs, onAdd }: { packs: BaselinePack[]; onAdd: (input: N
           <FolderOpen className="h-3.5 w-3.5" />
           Choose folder
         </label>
+        <input ref={zipRef} type="file" accept=".zip,application/zip" onChange={onPickZip} className="hidden" id="baseline-zip" />
+        <label htmlFor="baseline-zip" className={BUTTON + " cursor-pointer"}>
+          <FileZip className="h-3.5 w-3.5" />
+          Choose .zip
+        </label>
         {picked && (
           <span className="text-xs text-stone-600">
             {picked.folder ? <span className="font-medium">{picked.folder}</span> : null}
-            {picked.folder ? " · " : ""}
-            {picked.files.length} JSON {picked.files.length === 1 ? "file" : "files"}
-            {picked.skipped > 0 ? " · " + picked.skipped + " other files ignored" : ""}
+            {picked.folder && !picked.zip ? " · " : ""}
+            {picked.zip ? null : (
+              <>
+                {picked.files.length} JSON {picked.files.length === 1 ? "file" : "files"}
+                {picked.skipped > 0 ? " · " + picked.skipped + " other files ignored" : ""}
+              </>
+            )}
           </span>
         )}
       </div>
