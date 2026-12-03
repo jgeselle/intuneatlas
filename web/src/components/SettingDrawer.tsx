@@ -8,6 +8,7 @@ import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting } from
 import { rangeLabel } from "../lib/schema.js";
 import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
+import { formatDate } from "../lib/reminders.js";
 import type { BaselineCheck, BaselineReleaseChange, Change, NoticedDefinitionChange, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
 import { allows } from "../lib/permissions.js";
 
@@ -325,6 +326,11 @@ function PolicyValueCard({ title, nameField, subtitle, isNew = false, alert = fa
  * them; otherwise the group's id stands in. A scan stored before targets
  * were kept only knows assigned-or-not.
  */
+/** A policy the last scan didn't see — it's outside the scanner's scope tags — says when it was last seen. */
+function withLastSeen(label: string, seenAt: string | undefined, scannedAt: string): string {
+  return seenAt && seenAt < scannedAt ? `${label} · Last seen ${formatDate(seenAt.slice(0, 10))}` : label;
+}
+
 function targetsLabel(source: SettingIndexSource, groups: GroupDirectory | undefined): string {
   if (!source.targets) return source.deployed ? "Assigned" : "Not assigned";
   const name = (t: NonNullable<SettingIndexSource["targets"]>[number]) => (t.kind === "allDevices" ? "All devices" : t.kind === "allLicensedUsers" ? "All users" : (groups?.names?.[t.groupId] ?? t.groupId)) + (t.filtered ? " (filtered)" : "");
@@ -470,9 +476,11 @@ interface SettingDrawerProps {
   onRevert: (change: Change) => void;
   viewer: Session | null;
   scannedAt: string;
+  /** When each policy was last seen: older than the scan for one a scan by someone with a narrower scope kept as it was. */
+  policiesSeen?: Record<string, { seenAt: string }>;
 }
 
-function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt }: SettingDrawerProps) {
+function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt, policiesSeen }: SettingDrawerProps) {
   // What scans have seen change in this setting — asked for when it is opened, and again after a new
   // scan. A setting no policy has any more (Missing) is asked for under the key it had while one did:
   // its history is how it came to be missing. With nothing recorded, a Missing setting shows no section.
@@ -555,7 +563,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
                 <PolicyValueCard
                   key={n}
                   title={source.policyName}
-                  subtitle={targetsLabel(source, groups)}
+                  subtitle={withLastSeen(targetsLabel(source, groups), policiesSeen?.[source.policyId]?.seenAt, scannedAt)}
                   alert={entry.conflict && source.deployed}
                   settled={change ? change.to : source.value}
                   tenantValue={change ? source.value : undefined}

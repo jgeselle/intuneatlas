@@ -6,6 +6,7 @@ import { buildSettingIndex } from "../../src/scan/index.js";
 import type { RawPolicy } from "../../src/scan/types.js";
 import { BaselineReleaseList } from "../src/components/bits.js";
 import { SettingDrawer } from "../src/components/SettingDrawer.js";
+import { SyncControl } from "../src/components/SyncControl.js";
 import { ConnectScreen } from "../src/ConnectScreen.js";
 import type { Change, RawSimplePolicy, Role, Session, SettingIndexEntry } from "../src/types.js";
 import { Baselines } from "../src/views/Baselines.js";
@@ -88,7 +89,7 @@ const yes = async () => true;
 
 const changeLog = (viewer: Session | null) =>
   renderToString(<ChangeLog changes={changes} onUpdateField={async () => {}} onRevert={nothing} onPush={async () => undefined} viewer={viewer} historyStamp="render-test" />);
-const drawer = (viewer: Session | null) =>
+const drawer = (viewer: Session | null, policiesSeen?: Record<string, { seenAt: string }>) =>
   renderToString(
     <SettingDrawer
       entry={entry}
@@ -109,6 +110,7 @@ const drawer = (viewer: Session | null) =>
       onRevert={nothing}
       viewer={viewer}
       scannedAt="2026-10-15T00:00:00Z"
+      policiesSeen={policiesSeen}
     />,
   );
 
@@ -193,4 +195,17 @@ test("the setting panel shows the policies, the baseline, reminders, notes and b
 test("the screen before the app: anyone signed in can run the first scan", () => {
   assert.match(renderToString(<ConnectScreen onConnected={nothing} session={as("member")} />), /Scan now/);
   assert.match(renderToString(<ConnectScreen onConnected={nothing} session={null} />), /Sign in to run a scan/);
+});
+
+test("a policy the last scan didn't see says when it was last seen; one it did, nothing", () => {
+  const policyId = entry.sources[0].policyId;
+  assert.match(drawer(as("member"), { [policyId]: { seenAt: "2026-10-01T08:00:00Z" } }), /Last seen /);
+  assert.doesNotMatch(drawer(as("member"), { [policyId]: { seenAt: "2026-10-15T00:00:00Z" } }), /Last seen/);
+  assert.doesNotMatch(drawer(as("member")), /Last seen/);
+});
+
+test("the sync status names the kinds of policy the last scan couldn't read", () => {
+  const html = renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance", "enrollment"]} />);
+  assert.match(html, /Not read: compliance policies and enrollment configurations/);
+  assert.doesNotMatch(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} />), /Not read/);
 });

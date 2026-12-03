@@ -9,12 +9,28 @@ interface SyncControlProps {
   compact?: boolean;
   statusVisible?: boolean;
   canSync?: boolean;
+  /** Kinds of policy the last scan wasn't allowed to read: the scanner's Intune role has no read access to them. */
+  unreadable?: string[];
 }
 
-function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true }: SyncControlProps) {
+const KIND_LABELS: Record<string, string> = {
+  catalog: "Settings Catalog policies",
+  legacy: "device configuration profiles",
+  compliance: "compliance policies",
+  enrollment: "enrollment configurations",
+};
+
+/** "Not read: compliance policies and enrollment configurations" — what the last scan's role couldn't read. */
+function unreadableLabel(kinds: string[]): string {
+  const labels = kinds.map((kind) => KIND_LABELS[kind] ?? kind);
+  return "Not read: " + (labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0]);
+}
+
+function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [] }: SyncControlProps) {
   const dot = syncing ? "animate-pulse bg-teal-300" : syncedAgo >= 60 ? "bg-amber-400" : "bg-teal-400";
   const disabled = syncing || !canSync;
-  const deniedTitle = "Only the Admin role can trigger a tenant scan.";
+  const deniedTitle = "Sign in to scan the tenant.";
+  const notRead = unreadable.length > 0 ? unreadableLabel(unreadable) : "";
 
   if (compact) {
     return (
@@ -22,7 +38,7 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
         onClick={onSync}
         disabled={disabled}
         aria-label={syncing ? "Syncing" : "Sync tenant"}
-        title={!canSync ? deniedTitle : syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo)}
+        title={!canSync ? deniedTitle : syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo) + (notRead ? ". " + notRead : "")}
         className="relative rounded-md p-1.5 text-teal-100 hover:bg-teal-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300 disabled:text-teal-400"
       >
         <ArrowsClockwise weight="bold" className={"h-4 w-4 " + (syncing ? "animate-spin" : "")} />
@@ -37,6 +53,7 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
         <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + dot} />
         <span className="min-w-0 truncate text-xs text-teal-300">{syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo)}</span>
       </div>
+      {notRead && !syncing && <div className={"mt-1 px-1 text-xs text-amber-300 transition-opacity duration-200 " + (statusVisible ? "opacity-100" : "opacity-0")}>{notRead}</div>}
       <button
         onClick={onSync}
         disabled={disabled}

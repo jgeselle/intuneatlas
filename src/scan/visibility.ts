@@ -56,6 +56,8 @@ interface Restrictable {
   compliancePolicies?: Array<{ id: string }>;
   enrollmentConfigurations?: Array<{ id: string }>;
   changes?: Record<string, { policyId?: string }>;
+  /** When each policy was last seen (see scan/merge.ts) — kept only for the policies the viewer may see. */
+  policies?: Record<string, unknown>;
   policyCount?: number;
   legacyPolicyCount?: number;
   settingCount?: number;
@@ -93,6 +95,7 @@ export function restrictToPolicies<T extends Restrictable>(report: T, visible: V
     ...(report.compliancePolicies ? { compliancePolicies: report.compliancePolicies.filter((p) => visible.has(p.id)) } : {}),
     ...(report.enrollmentConfigurations ? { enrollmentConfigurations: report.enrollmentConfigurations.filter((p) => visible.has(p.id)) } : {}),
     ...(changes ? { changes } : {}),
+    ...(report.policies ? { policies: Object.fromEntries(Object.entries(report.policies).filter(([id]) => visible.has(id))) } : {}),
     // Policy counts are left as the scan made them unless something was taken out; then they're
     // counted from what's left, which leaves out a visible policy with no settings at all.
     ...(removed && report.policyCount !== undefined ? { policyCount: countOf("catalog", settings, visible) } : {}),

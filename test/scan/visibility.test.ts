@@ -58,6 +58,7 @@ test("restrictToPolicies: a viewer sees their policies only, judged from those a
     compliancePolicies: [{ id: "comp-seattle" }, { id: "comp-hq" }],
     enrollmentConfigurations: [{ id: "enroll-hq" }],
     changes: { "camera::windows10::hq": { policyId: "hq" }, "camera::windows10::seattle": { policyId: "seattle" }, "camera::windows10::new": { policyId: "" } },
+    policies: { seattle: { kind: "catalog", seenAt: "2026-12-02" }, hq: { kind: "catalog", seenAt: "2026-12-01" }, "comp-hq": { kind: "compliance", seenAt: "2026-12-01" } },
     policyCount: 2,
     legacyPolicyCount: 0,
     settingCount: 3,
@@ -77,6 +78,7 @@ test("restrictToPolicies: a viewer sees their policies only, judged from those a
   assert.deepEqual(narrowed.enrollmentConfigurations, []);
   assert.deepEqual(Object.keys(narrowed.changes).sort(), ["camera::windows10::new", "camera::windows10::seattle"]);
   assert.deepEqual([narrowed.policyCount, narrowed.settingCount, narrowed.conflictCount], [1, 2, 0]);
+  assert.deepEqual(narrowed.policies, { seattle: { kind: "catalog", seenAt: "2026-12-02" } }, "not even the ids of what they can't see");
 });
 
 test("restrictToPolicies: someone who sees everything gets the report exactly as it was", () => {
