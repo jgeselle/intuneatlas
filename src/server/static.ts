@@ -90,9 +90,7 @@ export async function serveStatic(
   const contentType = CONTENT_TYPES[extname(targetPath)] ?? "application/octet-stream";
 
   if (extname(targetPath) === ".html") {
-    // A signed-in-but-unassigned viewer (no Entra App Role) still gets the
-    // SPA shell — it needs to load to render the "no role assigned"
-    // screen — but never the actual report contents.
+    // Anyone signed in gets the report, narrowed to what their own Intune role shows them (onEvaluateForViewer).
     const raw = can(viewer.role, "view") ? getReport() : null;
     const report = raw && onEvaluateForViewer ? await onEvaluateForViewer(raw, viewer) : raw;
     const injectedScript =

@@ -1,106 +1,47 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { can, effectiveRole } from "../../src/auth/roles.js";
+import { widsOfAccessToken } from "../../src/auth/claims.js";
+import { can, effectiveRole, type Capability } from "../../src/auth/roles.js";
 
-test("effectiveRole: no claim at all -> null", () => {
-  assert.equal(effectiveRole(undefined), null);
-  assert.equal(effectiveRole([]), null);
+const GLOBAL_ADMIN = "62e90394-69f5-4237-9190-012177145e10";
+const INTUNE_ADMIN = "3a2c62db-5318-420d-8d74-23affee5d9d5";
+const HELPDESK_ADMIN = "729827e3-9c14-49f7-bb1b-9608f156bbb8";
+
+test("effectiveRole: an Intune or Global Administrator in Entra is an admin, anyone else a member", () => {
+  assert.equal(effectiveRole([GLOBAL_ADMIN]), "admin");
+  assert.equal(effectiveRole([HELPDESK_ADMIN, INTUNE_ADMIN.toUpperCase()]), "admin", "any one of them, in any case");
+  assert.equal(effectiveRole([HELPDESK_ADMIN]), "member", "another directory role isn't enough");
+  assert.equal(effectiveRole(undefined), "member");
+  assert.equal(effectiveRole(undefined, [INTUNE_ADMIN]), "admin", "the access token's claim counts when the ID token has none");
+  assert.equal(effectiveRole("not a list", [42]), "member", "a malformed claim is no claim");
 });
 
-test("effectiveRole: unrecognized values are ignored", () => {
-  assert.equal(effectiveRole(["some-other-app-role"]), null);
-  assert.equal(effectiveRole(["some-other-app-role", "viewer"]), "viewer");
+test("widsOfAccessToken: reads the claim out of the token, and nothing out of anything else", () => {
+  const token = ["header", Buffer.from(JSON.stringify({ wids: [INTUNE_ADMIN] })).toString("base64url"), "signature"].join(".");
+  assert.deepEqual(widsOfAccessToken(token), [INTUNE_ADMIN]);
+  assert.equal(widsOfAccessToken("not.a-token"), undefined);
+  assert.equal(widsOfAccessToken(undefined), undefined);
 });
 
-test("effectiveRole: case-insensitive", () => {
-  assert.equal(effectiveRole(["Admin"]), "admin");
-  assert.equal(effectiveRole(["CONTRIBUTOR"]), "contributor");
-});
-
-test("effectiveRole: highest-ranked recognized role wins when multiple are assigned", () => {
-  assert.equal(effectiveRole(["viewer", "admin"]), "admin");
-  assert.equal(effectiveRole(["contributor", "viewer"]), "contributor");
-  assert.equal(effectiveRole(["admin", "contributor", "viewer"]), "admin");
-});
-
-test("can: no role -> false for every capability", () => {
-  for (const capability of ["view", "note", "stage", "editChange", "revertChange", "deleteNote", "scan"] as const) {
-    assert.equal(can(null, capability), false);
+test("can: anyone signed in views, notes, stages, scans, reviews and pushes — Intune decides what the push may change", () => {
+  for (const capability of ["view", "note", "stage", "scan", "push"] satisfies Capability[]) {
+    assert.equal(can("member", capability), true, capability);
+    assert.equal(can(null, capability), false, `${capability} needs someone signed in`);
   }
 });
 
-test("can: viewer -> view only", () => {
-  assert.equal(can("viewer", "view"), true);
-  assert.equal(can("viewer", "note"), false);
-  assert.equal(can("viewer", "stage"), false);
-  assert.equal(can("viewer", "scan"), false);
-  assert.equal(can("viewer", "editChange", { ownerId: "alice", viewerId: "alice" }), false);
-  assert.equal(can("viewer", "deleteNote", { ownerId: "alice", viewerId: "alice" }), false);
-});
-
-test("can: contributor -> view/note/stage, but not scan", () => {
-  assert.equal(can("contributor", "view"), true);
-  assert.equal(can("contributor", "note"), true);
-  assert.equal(can("contributor", "stage"), true);
-  assert.equal(can("contributor", "scan"), false);
-});
-
-test("can: contributor editChange/revertChange only on their own staged changes", () => {
-  assert.equal(can("contributor", "editChange", { ownerId: "alice", viewerId: "alice" }), true);
-  assert.equal(can("contributor", "editChange", { ownerId: "bob", viewerId: "alice" }), false);
-  assert.equal(can("contributor", "revertChange", { ownerId: "alice", viewerId: "alice" }), true);
-  assert.equal(can("contributor", "revertChange", { ownerId: "bob", viewerId: "alice" }), false);
-});
-
-test("can: contributor deleteNote only on their own notes", () => {
-  assert.equal(can("contributor", "deleteNote", { ownerId: "alice", viewerId: "alice" }), true);
-  assert.equal(can("contributor", "deleteNote", { ownerId: "bob", viewerId: "alice" }), false);
-});
-
-test("can: contributor editChange/revertChange/deleteNote with no context -> false", () => {
-  assert.equal(can("contributor", "editChange"), false);
-  assert.equal(can("contributor", "revertChange"), false);
-  assert.equal(can("contributor", "deleteNote"), false);
-});
-
-test("can: contributor owner-gated capabilities on a pre-migration row (ownerId = '') are never owned", () => {
-  assert.equal(can("contributor", "editChange", { ownerId: "", viewerId: "alice" }), false);
-  assert.equal(can("contributor", "deleteNote", { ownerId: "", viewerId: "alice" }), false);
-  // Not even by someone whose own name happens to be empty-ish/unset.
-  assert.equal(can("contributor", "editChange", { ownerId: "", viewerId: "" }), false);
-  assert.equal(can("contributor", "deleteNote", { ownerId: "", viewerId: "" }), false);
-});
-
-test("can: admin -> everything, including any change or note regardless of who created it", () => {
-  for (const capability of ["view", "note", "stage", "scan"] as const) {
-    assert.equal(can("admin", capability), true);
-  }
-  assert.equal(can("admin", "editChange", { ownerId: "bob", viewerId: "alice" }), true);
-  assert.equal(can("admin", "revertChange", { ownerId: "bob", viewerId: "alice" }), true);
-  assert.equal(can("admin", "deleteNote", { ownerId: "bob", viewerId: "alice" }), true);
-  assert.equal(can("admin", "editChange"), true);
-  assert.equal(can("admin", "deleteNote"), true);
-});
-
-test("roles: marking your own staged change reviewed is the Admin's alone", () => {
-  assert.equal(can("admin", "reviewOwnChange"), true);
-  assert.equal(can("contributor", "reviewOwnChange"), false);
-  assert.equal(can("contributor", "reviewOwnChange", { ownerId: "alice", viewerId: "alice" }), false);
-  assert.equal(can("viewer", "reviewOwnChange"), false);
-  assert.equal(can(null, "reviewOwnChange"), false);
-});
-
-test("can: managing baselines (writing and deleting files on the server) is Admin only", () => {
+test("can: managing baselines takes an admin", () => {
   assert.equal(can("admin", "manageBaselines"), true);
-  assert.equal(can("contributor", "manageBaselines"), false);
-  assert.equal(can("viewer", "manageBaselines"), false);
-  assert.equal(can(null, "manageBaselines"), false);
+  assert.equal(can("member", "manageBaselines"), false);
 });
 
-test("roles: pushing a change to the tenant is the Admin's alone", () => {
-  assert.equal(can("admin", "push"), true);
-  assert.equal(can("contributor", "push"), false);
-  assert.equal(can("contributor", "push", { ownerId: "alice", viewerId: "alice" }), false);
-  assert.equal(can("viewer", "push"), false);
-  assert.equal(can(null, "push"), false);
+test("can: a member edits, reverts and deletes only what they made; an admin anyone's", () => {
+  for (const capability of ["editChange", "revertChange", "deleteNote"] satisfies Capability[]) {
+    assert.equal(can("member", capability, { ownerId: "me", viewerId: "me" }), true, capability);
+    assert.equal(can("member", capability, { ownerId: "someone-else", viewerId: "me" }), false, capability);
+    assert.equal(can("admin", capability, { ownerId: "someone-else", viewerId: "me" }), true, capability);
+  }
+  // A row from before owners were kept is no one's.
+  assert.equal(can("member", "editChange", { ownerId: "", viewerId: "" }), false);
+  assert.equal(can("member", "editChange"), false);
 });

@@ -3,26 +3,25 @@ import { type AccountInfo, CryptoProvider, PublicClientApplication } from "@azur
 import { DELEGATED_SCOPES, WRITE_SCOPES } from "../config.js";
 import { createMsalCachePlugin } from "./tokenCache.js";
 import { type Role, effectiveRole } from "./roles.js";
+import { widsOfAccessToken } from "./claims.js";
 
 /**
  * Identifies who's looking at a `ui` instance. `id` is the Entra object ID
  * (`AccountInfo.localAccountId`, mapped from the `oid` claim) — immutable
  * and unique per user per tenant, and the only field ownership/authorization
- * checks (e.g. "did this Contributor stage this change") should ever
+ * checks (e.g. "did this person stage this change") should ever
  * compare against. `name` is a *display* value only — Entra display names
  * are neither unique (two people can share one) nor stable (renaming a
  * user doesn't change their `id`) — never use it for anything but showing
- * text to a human. `role` is resolved once from the ID token's `roles`
- * claim (an Entra App Role assignment), not the raw claim array — callers
- * should never need to re-derive it. `null` means signed in but unassigned
- * any App Role, which grants zero capabilities (see src/auth/roles.ts)
- * rather than falling back to full access.
+ * text to a human. `role` is resolved from the sign-in's Entra directory
+ * roles (the `wids` claim): "admin" for an Intune or Global Administrator,
+ * "member" for anyone else — see src/auth/roles.ts.
  */
 export interface ViewerIdentity {
   id: string;
   name: string;
   email: string;
-  role: Role | null;
+  role: Role;
   /**
    * The policies this viewer's own Intune role lets them see, by id —
    * filled in per request by the server where it checks (see
@@ -40,12 +39,12 @@ export interface ViewerIdentity {
  * without a real MSAL sign-in: see test/auth/webSession.test.ts, which
  * pins `id` coming from `localAccountId`, not `name`.
  */
-export function identityFromAccount(account: AccountInfo): ViewerIdentity {
+export function identityFromAccount(account: AccountInfo, accessToken?: string): ViewerIdentity {
   return {
     id: account.localAccountId,
     name: account.name ?? account.username,
     email: account.username,
-    role: effectiveRole(account.idTokenClaims?.roles as string[] | undefined),
+    role: effectiveRole(account.idTokenClaims?.wids, widsOfAccessToken(accessToken)),
   };
 }
 
@@ -123,9 +122,9 @@ export interface WebSessionManager {
  * same sign-in; what differs is just where the server binds (see
  * src/server/staticServer.ts) and, for a solo user, that a cached sign-in
  * skips the visible browser step (trySilentLogin below). What every
- * account gets to *do* once signed in depends on their Entra App Role
- * assignment (src/auth/roles.ts) — sign-in alone grants nothing beyond
- * an identity.
+ * account gets to *do* once signed in is up to their Intune role, which
+ * Graph enforces; what only an Intune or Global Administrator may do is in
+ * src/auth/roles.ts.
  */
 export async function createWebSessionManager(tenantId: string, clientId: string): Promise<WebSessionManager> {
   // Same cache file src/auth/interactive.ts uses for the CLI's sign-in —
@@ -151,8 +150,8 @@ export async function createWebSessionManager(tenantId: string, clientId: string
     }
   }
 
-  function startSession(account: AccountInfo): { sessionId: string; identity: ViewerIdentity } {
-    const identity = identityFromAccount(account);
+  function startSession(account: AccountInfo, accessToken?: string): { sessionId: string; identity: ViewerIdentity } {
+    const identity = identityFromAccount(account, accessToken);
     const sessionId = randomBytes(24).toString("hex");
     sessions.set(sessionId, { identity, account });
     return { sessionId, identity };
@@ -197,7 +196,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
       if (!result?.account) {
         throw new Error("Sign-in didn't return an account.");
       }
-      return { ...startSession(result.account), ...(pending.returnTo ? { returnTo: pending.returnTo } : {}) };
+      return { ...startSession(result.account, result.accessToken), ...(pending.returnTo ? { returnTo: pending.returnTo } : {}) };
     },
 
     async trySilentLogin() {
@@ -207,7 +206,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
       try {
         const result = await msal.acquireTokenSilent({ account: accounts[0], scopes: DELEGATED_SCOPES });
         if (!result?.account) return undefined;
-        return startSession(result.account);
+        return startSession(result.account, result.accessToken);
       } catch {
         return undefined; // cached refresh token revoked/expired — fall back to a real sign-in
       }
@@ -221,7 +220,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
         const result = await msal.acquireTokenSilent({ account: session.account, scopes: DELEGATED_SCOPES });
         if (result?.account) {
           session.account = result.account;
-          session.identity = identityFromAccount(result.account);
+          session.identity = identityFromAccount(result.account, result.accessToken);
         }
       } catch {
         // Refresh failed (offline, revoked, transient) — fall back to the

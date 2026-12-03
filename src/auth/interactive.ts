@@ -3,6 +3,7 @@ import open from "open";
 import { DELEGATED_SCOPES } from "../config.js";
 import { createMsalCachePlugin } from "./tokenCache.js";
 import { effectiveRole } from "./roles.js";
+import { widsOfAccessToken } from "./claims.js";
 import type { AuthProvider } from "./types.js";
 
 interface InteractiveOptions {
@@ -46,7 +47,7 @@ export async function createInteractiveAuth(options: InteractiveOptions): Promis
     },
     async getRole() {
       const result = await acquire();
-      return effectiveRole(result.account?.idTokenClaims?.roles as string[] | undefined);
+      return effectiveRole(result.account?.idTokenClaims?.wids, widsOfAccessToken(result.accessToken));
     },
   };
 }

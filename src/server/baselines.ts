@@ -64,7 +64,7 @@ export async function handleManageBaselines(
   }
   if (!can(viewer.role, "manageBaselines")) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Only the Admin role can add, rename or remove baselines." }));
+    res.end(JSON.stringify({ error: "Only an Intune or Global Administrator can add, rename or remove baselines." }));
     return;
   }
 

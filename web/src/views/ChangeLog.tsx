@@ -137,10 +137,10 @@ interface ChangeCardProps {
 }
 
 function ChangeCard({ change, onUpdateField, onRevert, onPush, viewer, inGroup = false, onOpen }: ChangeCardProps) {
-  // Contributors can only touch changes they staged themselves; Admins can touch any. Compared by id
+  // Only the change's author edits it, or an Intune or Global Administrator. Compared by id
   // (Entra object ID), not display name — names aren't unique or stable.
   const canEdit = allows(viewer, "editChange", change.stagedBy);
-  // Someone else's review is the check: reviewing a change you staged yourself is an Admin's.
+  // Anyone signed in may review, their own change too.
   const canReview = mayReview(viewer, change);
   const canPush = !inGroup && change.ready && onPush && allows(viewer, "push");
   // The reason as typed, before it's kept — so "Mark reviewed" can appear as soon as there is one.

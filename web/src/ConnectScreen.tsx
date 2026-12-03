@@ -39,7 +39,7 @@ function ConnectScreen({ onConnected, session }: { onConnected: (report: Report)
           </form>
         ) : (
           <p className="mt-4 rounded-md border border-stone-200 bg-stone-50 p-3 text-xs leading-relaxed text-stone-600">
-            Only the Admin role can run a scan.
+            Sign in to run a scan.
           </p>
         )}
         {error && <p className="mt-3 text-xs text-red-700">{error}</p>}

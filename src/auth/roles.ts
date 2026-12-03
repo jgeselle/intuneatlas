@@ -1,56 +1,52 @@
-export type Role = "viewer" | "contributor" | "admin";
+/**
+ * What someone signed in may do. There are no roles of IntuneAtlas's own:
+ * what a person sees, and what a push of theirs may change, is decided by
+ * their Intune role, which Graph enforces with their own token. The one
+ * thing Intune can't decide is what lives only on the machine running
+ * IntuneAtlas — the baseline packs — and, with that, tidying up after
+ * other people. That takes a tenant-wide admin: an Entra Intune
+ * Administrator or Global Administrator.
+ *
+ * - "member": anyone signed in to the tenant.
+ * - "admin": an Intune Administrator or Global Administrator in Entra.
+ */
+export type Role = "member" | "admin";
 
-export type Capability = "view" | "note" | "stage" | "editChange" | "revertChange" | "deleteNote" | "scan" | "manageBaselines" | "push" | "reviewOwnChange";
+export type Capability = "view" | "note" | "stage" | "editChange" | "revertChange" | "deleteNote" | "scan" | "manageBaselines" | "push";
 
-const RANK: Record<Role, number> = { viewer: 0, contributor: 1, admin: 2 };
-const KNOWN_ROLES: Role[] = ["viewer", "contributor", "admin"];
+const MEMBER: ReadonlySet<Capability> = new Set(["view", "note", "stage", "editChange", "revertChange", "deleteNote", "scan", "push"]);
 
-const CAPABILITIES: Record<Role, ReadonlySet<Capability>> = {
-  viewer: new Set(["view"]),
-  contributor: new Set(["view", "note", "stage", "editChange", "revertChange", "deleteNote"]),
-  // manageBaselines writes and deletes files on the machine running the server — Admin only.
-  // reviewOwnChange: marking a change reviewed that you staged yourself — anyone else's review is the check.
-  admin: new Set(["view", "note", "stage", "editChange", "revertChange", "deleteNote", "scan", "manageBaselines", "push", "reviewOwnChange"]),
-};
-
+/** Editing, reverting or deleting something someone else made: an admin's, or your own. */
 const OWNER_GATED: ReadonlySet<Capability> = new Set(["editChange", "revertChange", "deleteNote"]);
 
+/** Entra's built-in directory roles that make someone an IntuneAtlas admin, by role template id (the `wids` claim). */
+export const ADMIN_DIRECTORY_ROLES: Readonly<Record<string, string>> = {
+  "62e90394-69f5-4237-9190-012177145e10": "Global Administrator",
+  "3a2c62db-5318-420d-8d74-23affee5d9d5": "Intune Administrator",
+};
+
 /**
- * Highest-ranked recognized role out of the raw `roles` ID token claim.
- * Case-insensitive; unrecognized values (a typo'd App Role name, an app
- * role defined for something unrelated) are silently ignored rather than
- * throwing. `null` means no capabilities at all — the "signed in, but no
- * role assigned in Entra" case, which is intentional and not a fallback
- * to full access.
+ * Role from the `wids` claims (Entra directory role template ids) of
+ * someone's sign-in — the ID token's, the access token's, or both: any one
+ * naming an admin role is enough.
  */
-export function effectiveRole(claim: string[] | undefined): Role | null {
-  let best: Role | null = null;
-  for (const raw of claim ?? []) {
-    const lower = raw.toLowerCase();
-    if (!KNOWN_ROLES.includes(lower as Role)) continue;
-    const role = lower as Role;
-    if (best === null || RANK[role] > RANK[best]) best = role;
-  }
-  return best;
+export function effectiveRole(...wids: Array<unknown>): Role {
+  return wids.some((claim) => Array.isArray(claim) && claim.some((id) => typeof id === "string" && id.toLowerCase() in ADMIN_DIRECTORY_ROLES)) ? "admin" : "member";
 }
 
 /**
  * The single enforcement point — call this server-side before any
- * mutating action. `ctx.ownerId`/`ctx.viewerId` are only consulted for the
- * owner-gated capabilities (editChange/revertChange/deleteNote), to
- * implement "a contributor can only touch things they created themselves";
- * admins bypass that check. Both must be stable identifiers (Entra object
- * IDs, `ViewerIdentity.id`) — never display names, which aren't unique or
- * stable, and would let two users who happen to share a name (or one
- * renamed user) touch each other's staged changes or notes.
+ * mutating action. `null` is no one signed in. `ctx.ownerId`/`ctx.viewerId`
+ * are only consulted for editing, reverting or deleting: a member only
+ * what they made themselves. Both must be stable ids (Entra object ids,
+ * `ViewerIdentity.id`), never display names.
  */
 export function can(role: Role | null, capability: Capability, ctx?: { ownerId?: string; viewerId?: string }): boolean {
   if (role === null) return false;
-  if (!CAPABILITIES[role].has(capability)) return false;
-  if (OWNER_GATED.has(capability) && role === "contributor") {
-    // Empty ownerId (pre-migration rows, see src/storage/db.ts's guarded
-    // ALTERs) must never match — it can't be "owned" by anyone, including
-    // someone whose own id is somehow also empty.
+  if (role === "admin") return true;
+  if (!MEMBER.has(capability)) return false;
+  if (OWNER_GATED.has(capability)) {
+    // Empty ownerId (rows from before owners were kept) must never match — it isn't anyone's.
     return Boolean(ctx?.ownerId) && ctx?.ownerId === ctx?.viewerId;
   }
   return true;

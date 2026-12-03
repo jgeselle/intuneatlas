@@ -18,7 +18,7 @@ export async function handleNoteRequest(
   }
   if (!can(viewer.role, "note")) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Your role doesn't include adding notes." }));
+    res.end(JSON.stringify({ error: "Sign in to add notes." }));
     return;
   }
 
@@ -61,7 +61,7 @@ export async function handleDeleteNote(
   }
   if (!can(viewer.role, "deleteNote", { ownerId: existing.authorId, viewerId: viewer.id })) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "You can only delete notes you wrote yourself, unless you're an Admin." }));
+    res.end(JSON.stringify({ error: "You can only delete notes you wrote yourself, unless you're an Intune or Global Administrator." }));
     return;
   }
 

@@ -39,13 +39,13 @@ export async function handleReminders(
   // Every answer is the list again — of the reminders on settings this viewer may see.
   const listJson = (list: unknown[]) => json(200, (list as Array<{ targetKey: string }>).filter((r) => canSee(r.targetKey)));
   if (!store) return json(501, { error: "Reminders aren't available from this session." });
-  if (!can(viewer.role, "view")) return json(403, { error: "Your role doesn't include viewing the report." });
+  if (!can(viewer.role, "view")) return json(403, { error: "Sign in to view the report." });
 
   try {
     if (req.url === "/api/reminders") {
       if (req.method === "GET") return listJson(store.list());
       if (req.method !== "POST") return json(405, { error: "Method not allowed." });
-      if (!can(viewer.role, "note")) return json(403, { error: "Your role doesn't include adding reminders." });
+      if (!can(viewer.role, "note")) return json(403, { error: "Sign in to add reminders." });
       const body = JSON.parse(await readRequestBody(req)) as Record<string, unknown>;
       const repeat = body.repeatMonths === null || body.repeatMonths === undefined ? null : Number(body.repeatMonths);
       const note = typeof body.note === "string" ? body.note.trim() : "";
@@ -64,12 +64,12 @@ export async function handleReminders(
     if (!existing || (existing.targetKey !== undefined && !canSee(existing.targetKey))) return json(404, { error: "That reminder no longer exists." });
 
     if (match[2] && req.method === "POST") {
-      if (!can(viewer.role, "note")) return json(403, { error: "Your role doesn't include changing reminders." });
+      if (!can(viewer.role, "note")) return json(403, { error: "Sign in to change reminders." });
       return listJson(match[2] === "done" ? store.complete(id) : store.snooze(id));
     }
     if (!match[2] && req.method === "DELETE") {
       if (!can(viewer.role, "deleteNote", { ownerId: existing.createdById, viewerId: viewer.id })) {
-        return json(403, { error: "You can only delete reminders you made yourself, unless you're an Admin." });
+        return json(403, { error: "You can only delete reminders you made yourself, unless you're an Intune or Global Administrator." });
       }
       return listJson(store.remove(id));
     }

@@ -7,7 +7,6 @@ import type { RawPolicy } from "../../src/scan/types.js";
 import { BaselineReleaseList } from "../src/components/bits.js";
 import { SettingDrawer } from "../src/components/SettingDrawer.js";
 import { ConnectScreen } from "../src/ConnectScreen.js";
-import { NoRoleScreen } from "../src/NoRoleScreen.js";
 import type { Change, RawSimplePolicy, Role, Session, SettingIndexEntry } from "../src/types.js";
 import { Baselines } from "../src/views/Baselines.js";
 import { ChangeLog } from "../src/views/ChangeLog.js";
@@ -18,7 +17,7 @@ import { SimplePolicyList } from "../src/views/SimplePolicyList.js";
 /**
  * Every page and the setting panel, rendered from the same fixtures the
  * merge tests use: each must render, show what it was given, and offer
- * each role what that role may do. Rendered to HTML, without a browser —
+ * each person what they may do. Rendered to HTML, without a browser —
  * this catches a page that throws or loses its data, not how it looks or
  * what a click does.
  */
@@ -61,7 +60,7 @@ const entry: SettingIndexEntry = {
   ],
 };
 
-const as = (role: Role | null, id = "me"): Session => ({ id, name: "Ada Example", email: "ada@example.com", role });
+const as = (role: Role, id = "me"): Session => ({ id, name: "Ada Example", email: "ada@example.com", role });
 const ready: Change = {
   id: 1,
   targetKey: entry.key + "::policy::" + entry.sources[0].policyId,
@@ -144,8 +143,8 @@ test("the enrollment list and the baselines page render", () => {
       />,
     );
   assert.match(baselines(as("admin")), /Add a baseline/);
-  assert.doesNotMatch(baselines(as("contributor")), /Add a baseline/);
-  assert.match(baselines(as("viewer")), /Version <span[^>]*>4\.0\.1<\/span>, released/, "a release shows the publisher's version");
+  assert.doesNotMatch(baselines(as("member")), /Add a baseline/, "only an Intune or Global Administrator manages baselines");
+  assert.match(baselines(as("member")), /Version <span[^>]*>4\.0\.1<\/span>, released/, "a release shows the publisher's version");
 });
 
 test("a setting's baseline releases show each change with its version, and nothing when there is none", () => {
@@ -164,13 +163,16 @@ test("a setting's baseline releases show each change with its version, and nothi
   assert.equal(renderToString(<BaselineReleaseList changes={[]} />), "");
 });
 
-test("the changes page offers pushing and reviewing to an Admin only", () => {
+test("the changes page offers pushing and reviewing to anyone, and reverting someone else's change to an admin only", () => {
   const admin = changeLog(as("admin"));
   assert.match(admin, /Push to tenant/);
   assert.match(admin, /Brand new policy/);
-  const contributor = changeLog(as("contributor"));
-  assert.doesNotMatch(contributor, /Push to tenant/);
-  assert.doesNotMatch(contributor, /Revert/);
+  assert.match(admin, /Revert/);
+  // Both changes were staged by someone else.
+  const member = changeLog(as("member"));
+  assert.match(member, /Push to tenant/, "Intune decides whether the push goes through");
+  assert.match(member, /Mark reviewed/);
+  assert.doesNotMatch(member, /Revert/);
   // Nobody signed in (the UI under vite dev): the changes still show, with nothing to do to them.
   const nobody = changeLog(null);
   assert.match(nobody, /Required by policy/);
@@ -182,14 +184,13 @@ test("the setting panel shows the policies, the baseline, reminders, notes and b
   for (const text of ["Below baseline", "House baseline", "Use this value", "Stage to new policy", "Staged · ready", "Brand new policy", "Renew", "Kept on purpose", "Baseline releases", "Legacy Admin Approval Mode", "Catalog changes", "Option added", "Noticed"]) {
     assert.ok(html.includes(text), text);
   }
-  // A Viewer reads all of it and is offered none of the actions.
-  const viewer = drawer(as("viewer"));
-  assert.match(viewer, /House baseline/);
-  for (const text of ["Use this value", "Stage to new policy", "Add note", "Add reminder", "Delete note"]) assert.ok(!viewer.includes(text), text);
+  // Nobody signed in (the UI under vite dev) reads all of it and is offered none of the actions.
+  const nobody = drawer(null);
+  assert.match(nobody, /House baseline/);
+  for (const text of ["Use this value", "Stage to new policy", "Add note", "Add reminder", "Delete note"]) assert.ok(!nobody.includes(text), text);
 });
 
-test("the screens before the app: no scan yet, no role", () => {
-  assert.match(renderToString(<ConnectScreen onConnected={nothing} session={as("admin")} />), /Scan now/);
-  assert.match(renderToString(<ConnectScreen onConnected={nothing} session={as("viewer")} />), /Only the Admin role can run a scan/);
-  assert.match(renderToString(<NoRoleScreen session={as(null)} />), /No role assigned/);
+test("the screen before the app: anyone signed in can run the first scan", () => {
+  assert.match(renderToString(<ConnectScreen onConnected={nothing} session={as("member")} />), /Scan now/);
+  assert.match(renderToString(<ConnectScreen onConnected={nothing} session={null} />), /Sign in to run a scan/);
 });

@@ -262,12 +262,8 @@ function recordingBaselines() {
   return { calls, baselines };
 }
 
-test("/api/baselines: only an Admin gets through — nothing is called for anyone else", async () => {
-  for (const [port, role] of [
-    [18783, "viewer"],
-    [18784, "contributor"],
-    [18785, null],
-  ] as Array<[number, Role]>) {
+test("/api/baselines: only an Intune or Global Administrator gets through — nothing is called for anyone else", async () => {
+  for (const [port, role] of [[18783, "member"]] as Array<[number, Role]>) {
     const { calls, baselines } = recordingBaselines();
     await withBaselineServer(port, role, baselines, async (call) => {
       for (const method of ["POST", "PATCH", "DELETE"]) {
@@ -331,7 +327,7 @@ test("/api/baselines: an upload may exceed the 1 MB limit other requests live un
 // /api/scope — the report as one group gets it.
 // ------------------------------------------------------------------------
 
-test("/api/scope: narrows the report to a group, judges it for the viewer, and needs the right to view", async () => {
+test("/api/scope: narrows the report to a group and judges it for the viewer", async () => {
   const start = async (port: number, role: Role, withScope = true) => {
     const identity: ViewerIdentity = { id: "oid", name: "Someone", email: "s@x.com", role };
     const { server } = await startServer({
@@ -349,7 +345,7 @@ test("/api/scope: narrows the report to a group, judges it for the viewer, and n
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
 
-  let server = await start(18794, "viewer");
+  let server = await start(18794, "member");
   try {
     const res = await get(18794, "group=grp-pilot");
     assert.equal(res.status, 200);
@@ -362,13 +358,6 @@ test("/api/scope: narrows the report to a group, judges it for the viewer, and n
       belowBaselineCount: 1,
     });
     assert.equal((await get(18794, "group=")).status, 400);
-  } finally {
-    server.close();
-  }
-
-  server = await start(18795, null);
-  try {
-    assert.equal((await get(18795, "group=grp-pilot")).status, 403);
   } finally {
     server.close();
   }
@@ -414,21 +403,17 @@ async function pushAs(
   }
 }
 
-test("push: only an Admin reaches it — a Contributor who staged and reviewed the change still can't write to the tenant", async () => {
-  let called = 0;
-  const onPushChange: StartServerOptions["onPushChange"] = async () => {
-    called++;
-    return { closed: [], policyName: "P", created: false };
-  };
-  for (const [port, role] of [
-    [18801, "viewer"],
-    [18802, "contributor"],
-    [18803, null],
-  ] as Array<[number, Role]>) {
-    const { status } = await pushAs(port, role, { writeToken: "write-token", onPushChange });
-    assert.equal(status, 403, String(role));
-  }
-  assert.equal(called, 0);
+test("push: anyone signed in reaches it, with their own write token — Intune decides what it may change", async () => {
+  const seen: unknown[] = [];
+  const { status } = await pushAs(18801, "member", {
+    writeToken: "member-write-token",
+    onPushChange: async (id, writeToken) => {
+      seen.push(id, writeToken);
+      return { closed: [], policyName: "P", created: false };
+    },
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(seen, [5, "member-write-token"]);
 });
 
 test("push: without the write permission on the app registration nothing is attempted, and the answer says what is missing", async () => {
@@ -525,7 +510,7 @@ test("scan: starting one answers at once, and its status carries the judged repo
   }
 });
 
-test("scan: one that fails says why in its status; a viewer without the scan role can't start one", async () => {
+test("scan: one that fails says why in its status; anyone signed in can start one", async () => {
   const port = 18862;
   let role: Role = "admin";
   const { server } = await startServer({
@@ -545,8 +530,8 @@ test("scan: one that fails says why in its status; a viewer without the scan rol
     assert.equal(status.status, "failed");
     assert.match(String(status.error), /ETIMEDOUT/);
 
-    role = "viewer";
-    assert.equal((await post()).status, 403);
+    role = "member";
+    assert.equal((await post()).status, 202);
   } finally {
     server.close();
   }
@@ -556,9 +541,9 @@ test("scan: one that fails says why in its status; a viewer without the scan rol
 // /api/reminders — shared by everyone; making one takes what a note takes
 // ------------------------------------------------------------------------
 
-test("reminders: everyone sees them; who may add, complete and delete one follows the note rules", async () => {
+test("reminders: everyone sees, adds and completes them; deleting someone else's takes an admin", async () => {
   const port = 18871;
-  let role: Role = "contributor";
+  let role: Role = "member";
   let viewerId = "oid-maker";
   const store = new Map<number, { id: number; createdById: string; dueOn: string; repeatMonths: number | null }>();
   let nextId = 1;
@@ -594,14 +579,9 @@ test("reminders: everyone sees them; who may add, complete and delete one follow
     assert.equal((await call("POST", "/api/reminders", { ...valid, repeatMonths: 0 })).status, 400);
     assert.equal((await call("POST", "/api/reminders", { ...valid, targetKey: "" })).status, 400);
 
-    role = "viewer";
-    assert.equal(((await call("GET", "/api/reminders")).body as unknown[]).length, 1, "a viewer sees them");
-    assert.equal((await call("POST", "/api/reminders", valid)).status, 403);
-    assert.equal((await call("POST", "/api/reminders/1/done")).status, 403);
-
-    // Someone else who can add notes can snooze or complete it — it's shared — but not delete it.
-    role = "contributor";
+    // Someone else can see, snooze or complete it — it's shared — but not delete it.
     viewerId = "oid-colleague";
+    assert.equal(((await call("GET", "/api/reminders")).body as unknown[]).length, 1);
     assert.equal((await call("POST", "/api/reminders/1/snooze")).status, 200);
     assert.equal((await call("DELETE", "/api/reminders/1")).status, 403);
     role = "admin";
@@ -618,7 +598,7 @@ test("reminders: everyone sees them; who may add, complete and delete one follow
 
 test("visibility: asked once with the viewer's own token, then handed with them to everything that answers", async () => {
   const port = 18881;
-  const identity: ViewerIdentity = { id: "oid-seattle", name: "Sam", email: "s@x.com", role: "contributor" };
+  const identity: ViewerIdentity = { id: "oid-seattle", name: "Sam", email: "s@x.com", role: "member" };
   const tokensAsked: string[] = [];
   const recentAsked: Array<string[] | undefined> = [];
   const seen: Array<ReadonlyMap<string, string> | undefined> = [];
@@ -686,7 +666,7 @@ test("visibility: when it can't be checked, the viewer sees nothing and is told 
     report: { scannedAt: "x", settings: [] },
     host: "127.0.0.1",
     startPort: port,
-    session: mockSession({ getSession: async () => ({ id: "oid", name: "A", email: "a@x.com", role: "viewer" }), getGraphToken: async () => "t" }),
+    session: mockSession({ getSession: async () => ({ id: "oid", name: "A", email: "a@x.com", role: "member" }), getGraphToken: async () => "t" }),
     policyVisibility: async () => {
       throw new Error("Couldn't reach Microsoft Graph (ETIMEDOUT) after 6 tries");
     },
@@ -726,16 +706,17 @@ test("changes: a rule of review comes back as a refusal with its reason, not a s
   }
 });
 
-test("changes: a contributor can't mark their own change reviewed, but can take a review back; an Admin can review their own", async () => {
+test("changes: anyone may review a change, their own too; editing someone else's takes an admin", async () => {
   const port = 18895;
-  let role: "contributor" | "admin" = "contributor";
+  let role: Role = "member";
+  let stagedBy = "oid";
   const updates: unknown[] = [];
   const { server } = await startServer({
     report: null,
     host: "127.0.0.1",
     startPort: port,
     session: mockSession({ getSession: async () => ({ id: "oid", name: "Alex", email: "a@x.com", role }) }),
-    getChangeById: () => ({ stagedBy: "oid" }),
+    getChangeById: () => ({ stagedBy }),
     onUpdateChange: (_id, body) => {
       updates.push(body);
       return { targetKey: "k" };
@@ -744,17 +725,18 @@ test("changes: a contributor can't mark their own change reviewed, but can take 
   const patch = (body: unknown) =>
     fetch(`http://127.0.0.1:${port}/api/changes/5`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   try {
-    const own = await patch({ reviewedBy: "Alex" });
-    assert.equal(own.status, 403);
-    assert.deepEqual(await own.json(), { error: "A change you staged yourself needs someone else to review it, unless you're an Admin." });
-    assert.equal(updates.length, 0);
-
-    assert.equal((await patch({ reviewedBy: "" })).status, 200);
+    assert.equal((await patch({ reviewedBy: "Alex" })).status, 200, "their own");
     assert.equal((await patch({ reason: "Why" })).status, 200);
 
+    stagedBy = "oid-someone-else";
+    assert.equal((await patch({ reviewedBy: "Alex" })).status, 200, "someone else's");
+    const edit = await patch({ reason: "Another reason" });
+    assert.equal(edit.status, 403);
+    assert.deepEqual(await edit.json(), { error: "You can only edit changes you staged yourself, unless you're an Intune or Global Administrator." });
+
     role = "admin";
-    assert.equal((await patch({ reviewedBy: "Alex" })).status, 200);
-    assert.deepEqual(updates, [{ reviewedBy: "" }, { reason: "Why" }, { reviewedBy: "Alex" }]);
+    assert.equal((await patch({ reason: "Another reason" })).status, 200);
+    assert.deepEqual(updates, [{ reviewedBy: "Alex" }, { reason: "Why" }, { reviewedBy: "Alex" }, { reason: "Another reason" }]);
   } finally {
     server.close();
   }
@@ -779,7 +761,7 @@ test("requests: a change sent from another page is refused before it reaches any
     report: null,
     host: "127.0.0.1",
     startPort: port,
-    session: mockSession({ getSession: async () => ({ id: "oid", name: "Alex", email: "a@x.com", role: "contributor" }) }),
+    session: mockSession({ getSession: async () => ({ id: "oid", name: "Alex", email: "a@x.com", role: "member" }) }),
     onStageChange: (body) => {
       staged.push(body);
       return { targetKey: body.targetKey };
@@ -817,7 +799,7 @@ test("sign-in: someone opening a shared link before signing in ends up at that l
         returnTo = back;
         return "https://login.example.com/authorize";
       },
-      completeLogin: async () => ({ sessionId: "s1", identity: { id: "oid", name: "A", email: "a@x.com", role: "viewer" }, returnTo }),
+      completeLogin: async () => ({ sessionId: "s1", identity: { id: "oid", name: "A", email: "a@x.com", role: "member" }, returnTo }),
     }),
   });
   const link = "/?page=settings&setting=device_vendor_msft_policy_config_camera_allowcamera%3A%3Awindows10";
@@ -857,7 +839,7 @@ test("sign-in: with a redirect URI of its own, Entra is sent that, and sign-in c
       },
       completeLogin: async ({ redirectUri }) => {
         redirects.push(redirectUri);
-        return { sessionId: "s1", identity: { id: "oid", name: "A", email: "a@x.com", role: "viewer" } };
+        return { sessionId: "s1", identity: { id: "oid", name: "A", email: "a@x.com", role: "member" } };
       },
     }),
   });
@@ -893,7 +875,7 @@ test("history: the tenant-wide log comes a page at a time with what to narrow it
     report: null,
     host: "127.0.0.1",
     startPort: port,
-    session: mockSession({ getSession: async () => ({ id: "oid", name: "A", email: "a@x.com", role: "viewer" }) }),
+    session: mockSession({ getSession: async () => ({ id: "oid", name: "A", email: "a@x.com", role: "member" }) }),
     onHistoryRequest: () => [],
     onRecentHistory: (query) => {
       asked.push(query);

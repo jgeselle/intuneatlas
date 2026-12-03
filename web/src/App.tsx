@@ -9,7 +9,6 @@ import {
   CaretDoubleLeft,
 } from "@phosphor-icons/react";
 import { ConnectScreen } from "./ConnectScreen.js";
-import { NoRoleScreen } from "./NoRoleScreen.js";
 import { SyncControl } from "./components/SyncControl.js";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { SettingDrawer } from "./components/SettingDrawer.js";
@@ -97,7 +96,7 @@ function withBaselineVerdicts(report: Report, patch: VerdictPatch | undefined): 
 }
 
 /**
- * Decides which screen there is to show: no role, nothing scanned yet, or
+ * Decides which screen there is to show: nothing scanned yet, or
  * the app itself. Kept apart from Dashboard on purpose — Dashboard's hooks
  * all need a report, and a component can't run some of its hooks only once
  * a report has arrived (the first scan finishing used to blank the page
@@ -105,7 +104,6 @@ function withBaselineVerdicts(report: Report, patch: VerdictPatch | undefined): 
  */
 export default function App({ initialReport, session }: { initialReport: Report | null; session: Session | null }) {
   const [report, setReport] = useState(initialReport);
-  if (session && !session.role) return <NoRoleScreen session={session} />;
   if (!report) return <ConnectScreen onConnected={setReport} session={session} />;
   return <Dashboard initialReport={report} session={session} />;
 }

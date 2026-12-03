@@ -11,11 +11,7 @@ export async function runLogin(options: ResolveAuthOptions): Promise<void> {
 
   console.log(`Signed in to ${name ? `${name} (${tenant})` : tenant} via ${auth.flow}.`);
   if (auth.flow !== "client-credentials") {
-    const role = await auth.getRole();
-    console.log(
-      role
-        ? `IntuneAtlas role: ${role}.`
-        : "No IntuneAtlas role assigned yet — ask your tenant admin to assign you Viewer, Contributor, or Admin.",
-    );
+    // What you see and may change is up to your Intune role; an Intune or Global Administrator may also manage baselines.
+    if ((await auth.getRole()) === "admin") console.log("Intune or Global Administrator: you can also manage baselines.");
   }
 }

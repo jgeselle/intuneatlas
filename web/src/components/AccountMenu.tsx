@@ -119,12 +119,12 @@ function AccountMenu({ session, tenant, up = false, full = false, textClassName 
           </div>
         </div>
 
-        {(session.role || tenant || version) && (
+        {(session.role === "admin" || tenant || version) && (
           <dl className="mt-3 space-y-1.5 border-t border-stone-100 pt-3 text-xs">
-            {session.role && (
+            {session.role === "admin" && (
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-stone-500">Role</dt>
-                <dd className="truncate text-right text-stone-700">{session.role.charAt(0).toUpperCase() + session.role.slice(1)}</dd>
+                <dd className="truncate text-right text-stone-700">Admin</dd>
               </div>
             )}
             {tenant && (

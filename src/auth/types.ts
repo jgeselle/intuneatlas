@@ -11,11 +11,11 @@ export interface AuthProvider {
   getToken(): Promise<string>;
 
   /**
-   * The signed-in user's IntuneAtlas role, resolved from the ID token's
-   * `roles` claim — not a plain field, since for interactive/device-code
+   * The signed-in user's role, from their Entra directory roles (see
+   * src/auth/roles.ts) — not a plain field, since for interactive/device-code
    * flows it's only known once sign-in actually completes. `null` means
-   * no per-user identity at all (client-credentials) or no App Role
-   * assigned. Safe to call before or after getToken() — both share the
+   * no per-user identity at all (client-credentials). Safe to call before
+   * or after getToken() — both share the
    * same underlying sign-in, triggered by whichever is called first.
    */
   getRole(): Promise<Role | null>;

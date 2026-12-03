@@ -19,7 +19,7 @@ export async function handleStageChange(
   }
   if (!can(viewer.role, "stage")) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Your role doesn't include staging changes." }));
+    res.end(JSON.stringify({ error: "Sign in to stage changes." }));
     return;
   }
 
@@ -71,12 +71,6 @@ export async function handleUpdateChange(
     res.end(JSON.stringify({ error: `No staged change with id ${id}.` }));
     return;
   }
-  if (!can(viewer.role, "editChange", { ownerId: existing.stagedBy, viewerId: viewer.id })) {
-    res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "You can only edit changes you staged yourself, unless you're an Admin." }));
-    return;
-  }
-
   try {
     const body = JSON.parse(await readRequestBody(req)) as UpdateChangeRequestBody;
     if (body.reason === undefined && body.reviewedBy === undefined && body.policyName === undefined) {
@@ -84,11 +78,16 @@ export async function handleUpdateChange(
       res.end(JSON.stringify({ error: "reason, reviewedBy or policyName is required" }));
       return;
     }
-    // Any value but "" marks it reviewed (see UpdateChangeRequestBody); taking a review back is always allowed.
-    const reviewing = body.reviewedBy !== undefined && body.reviewedBy !== "";
-    if (reviewing && existing.stagedBy === viewer.id && !can(viewer.role, "reviewOwnChange")) {
+    // Anyone may review a change, their own too; what it says and where it goes is its author's, or an admin's.
+    const editing = body.reason !== undefined || body.policyName !== undefined;
+    if (editing && !can(viewer.role, "editChange", { ownerId: existing.stagedBy, viewerId: viewer.id })) {
       res.writeHead(403, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "A change you staged yourself needs someone else to review it, unless you're an Admin." }));
+      res.end(JSON.stringify({ error: "You can only edit changes you staged yourself, unless you're an Intune or Global Administrator." }));
+      return;
+    }
+    if (!can(viewer.role, "view")) {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Sign in to review a change." }));
       return;
     }
 
@@ -123,7 +122,7 @@ export async function handlePushChange(
     res.end(JSON.stringify(body));
   };
   if (!options.onPushChange) return json(501, { error: "Pushing changes isn't available from this session." });
-  if (!can(viewer.role, "push")) return json(403, { error: "Only an Admin can push a change to the tenant." });
+  if (!can(viewer.role, "push")) return json(403, { error: "Sign in to push a change to the tenant." });
   if (!options.getChangeById?.(id)) return json(404, { error: `No staged change with id ${id}.` });
 
   const writeToken = await session.getWriteToken(req.headers.cookie);
@@ -176,7 +175,7 @@ export async function handleRevertChange(
   }
   if (!can(viewer.role, "revertChange", { ownerId: existing.stagedBy, viewerId: viewer.id })) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "You can only revert changes you staged yourself, unless you're an Admin." }));
+    res.end(JSON.stringify({ error: "You can only revert changes you staged yourself, unless you're an Intune or Global Administrator." }));
     return;
   }
 

@@ -56,7 +56,7 @@ export async function handleScanRequest(
     res.end(JSON.stringify(body));
   };
   if (!onScanRequest) return json(501, { error: "Live scanning isn't available from this session." });
-  if (!can(viewer.role, "scan")) return json(403, { error: "Your role doesn't include scanning the tenant. Ask an Admin." });
+  if (!can(viewer.role, "scan")) return json(403, { error: "Sign in to scan the tenant." });
 
   try {
     const graphToken = await session.getGraphToken(req.headers.cookie);
@@ -85,7 +85,7 @@ export async function handleScanStatus(
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(body));
   };
-  if (!can(viewer.role, "view")) return json(403, { error: "Your role doesn't include viewing the report." });
+  if (!can(viewer.role, "view")) return json(403, { error: "Sign in to view the report." });
 
   const wanted = Number(new URL(req.url ?? "", "http://x").searchParams.get("job"));
   const job = jobs.current();
@@ -115,7 +115,7 @@ export async function handleHistory(
     res.end(JSON.stringify(body));
   };
   if (!onHistoryRequest) return json(501, { error: "History isn't available from this session." });
-  if (!can(viewer.role, "view")) return json(403, { error: "Your role doesn't include viewing the report." });
+  if (!can(viewer.role, "view")) return json(403, { error: "Sign in to view the report." });
   const params = new URL(req.url ?? "", "http://localhost").searchParams;
   const key = params.get("key") ?? "";
   // No setting named: the whole tenant's, where the server has it.
@@ -166,7 +166,7 @@ export async function handleScope(
   }
   if (!can(viewer.role, "view")) {
     res.writeHead(403, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ error: "Your role doesn't include viewing the report." }));
+    res.end(JSON.stringify({ error: "Sign in to view the report." }));
     return;
   }
   const group = new URL(req.url ?? "", "http://localhost").searchParams.get("group") ?? "";

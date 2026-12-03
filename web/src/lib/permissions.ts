@@ -4,12 +4,12 @@
 import { can, type Capability } from "../../../src/auth/roles.js";
 import type { Change, Session } from "../types.js";
 
-/** `ownerId`: who made the thing — what a Contributor may only do to what they made themselves. */
+/** `ownerId`: who made the thing — what anyone but an admin may only do to what they made themselves. */
 export function allows(viewer: Session | null, capability: Capability, ownerId?: string): boolean {
   return can(viewer?.role ?? null, capability, { ownerId, viewerId: viewer?.id });
 }
 
-/** Marking a change reviewed: editing it, and for a change you staged yourself, reviewing your own — see src/server/changes.ts. */
-export function mayReview(viewer: Session | null, change: Pick<Change, "stagedBy">): boolean {
-  return allows(viewer, "editChange", change.stagedBy) && (change.stagedBy !== viewer?.id || allows(viewer, "reviewOwnChange"));
+/** Marking a change reviewed: anyone signed in, their own change too — see src/server/changes.ts. */
+export function mayReview(viewer: Session | null, _change: Pick<Change, "stagedBy">): boolean {
+  return allows(viewer, "view");
 }

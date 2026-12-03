@@ -4,12 +4,12 @@ import { identityFromAccount } from "../../src/auth/webSession.js";
 
 // Minimal shape identityFromAccount actually reads — not the full
 // @azure/msal-node AccountInfo type, which carries a lot more than this.
-function account(overrides: { localAccountId: string; name?: string; username: string; roles?: string[] }) {
+function account(overrides: { localAccountId: string; name?: string; username: string; wids?: string[] }) {
   return {
     localAccountId: overrides.localAccountId,
     name: overrides.name,
     username: overrides.username,
-    idTokenClaims: overrides.roles ? { roles: overrides.roles } : undefined,
+    idTokenClaims: overrides.wids ? { wids: overrides.wids } : undefined,
   } as unknown as Parameters<typeof identityFromAccount>[0];
 }
 
@@ -42,7 +42,10 @@ test("identityFromAccount: falls back to username for name when Entra doesn't su
   assert.equal(identity.id, "oid-123");
 });
 
-test("identityFromAccount: role resolves from idTokenClaims.roles", () => {
-  assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com", roles: ["admin"] })).role, "admin");
-  assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com" })).role, null);
+test("identityFromAccount: an Intune Administrator in Entra, by the ID token's or the access token's wids, is an admin", () => {
+  const INTUNE_ADMIN = "3a2c62db-5318-420d-8d74-23affee5d9d5";
+  assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com", wids: [INTUNE_ADMIN] })).role, "admin");
+  const accessToken = ["h", Buffer.from(JSON.stringify({ wids: [INTUNE_ADMIN] })).toString("base64url"), "s"].join(".");
+  assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com" }), accessToken).role, "admin");
+  assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com" })).role, "member");
 });

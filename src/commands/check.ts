@@ -3,7 +3,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { resolveAuth, type ResolveAuthOptions } from "../auth/index.js";
-import { can } from "../auth/roles.js";
 import { baselineDirs, loadBaselinePack, loadBaselines } from "../baselines/loader.js";
 import { listBaselinePacks } from "../baselines/packs.js";
 import { fetchBaseline } from "../baselines/remote.js";
@@ -62,9 +61,6 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
     let raw: ScanReport;
     if (options.scan) {
       const auth = await resolveAuth(options);
-      if (auth.flow !== "client-credentials" && !can(await auth.getRole(), "scan")) {
-        throw new Error("Your role doesn't include scanning the tenant. Ask an Admin to run it, or to assign you the Admin role.");
-      }
       say("Scanning the tenant …");
       // The baseline is known to the scan, so settings it expects and the tenant lacks are looked up by name.
       const token = await auth.getToken();
