@@ -10,15 +10,17 @@ import { PushRefused } from "./values.js";
  * profiles — as far as the tool reads them, which is a handful of
  * Device Restrictions switches (see src/scan/deviceConfigurations.ts).
  *
- * Each of those is one true/false property on the profile, shown as the
- * option the matching Settings Catalog setting has for it ("Not
- * allowed." for a blocked camera). A push turns the chosen option back
- * into that property and patches it alone.
+ * Each of those is one switch on the profile: Block (true) or Not
+ * configured (false) — there's no Allow. A profile shows only those it
+ * blocks, as the option the matching Settings Catalog setting has for it
+ * ("Not allowed." for a blocked camera). Taking one out of the profile
+ * turns the switch back to Not configured; there's nothing else to change
+ * it to.
  *
  * Returns false when the id isn't a legacy profile at all, so the caller
  * can say what it is not.
  */
-export async function pushLegacySetting(token: string, change: { policyId: string; definitionId: string; from: string; node: SettingValueNode }): Promise<boolean> {
+export async function pushLegacySetting(token: string, change: { policyId: string; definitionId: string; from: string; node: SettingValueNode; remove?: boolean }): Promise<boolean> {
   const mapping = LEGACY_MAPPINGS.find((m) => m.settingDefinitionId === change.definitionId);
   const path = `/deviceManagement/deviceConfigurations/${change.policyId}`;
   const profile = await graphGet<Record<string, unknown>>(token, path, GRAPH_BETA_BASE).catch((error: unknown) => {
@@ -30,16 +32,14 @@ export async function pushLegacySetting(token: string, change: { policyId: strin
   if (!mapping || profile["@odata.type"] !== WINDOWS10_GENERAL_CONFIGURATION) {
     throw new PushRefused(`"${String(profile.displayName ?? "This profile")}" is a legacy profile, and this setting in it isn't one the tool can write.`);
   }
-  const label = change.node.kind === "choice" ? change.node.label : undefined;
-  const blocked = label !== undefined && mapping.blockedOptionText(label) ? true : label !== undefined && mapping.allowedOptionText(label) ? false : undefined;
-  if (blocked === undefined) throw new PushRefused(`"${change.node.name}" in a legacy profile can only be switched between its two options.`);
+  if (!change.remove) {
+    const label = change.node.kind === "choice" ? change.node.label : undefined;
+    if (label !== undefined && mapping.blockedOptionText(label)) throw new PushRefused(`"${change.node.name}" is already blocked in this profile.`);
+    throw new PushRefused(`A Device restrictions profile can block "${change.node.name}" or leave it not configured, not set it to anything else. Remove it from this policy instead.`);
+  }
+  // The profile shows it only while it blocks it.
+  if (profile[mapping.property] !== true) throw new PushRefused(`The profile no longer sets "${change.node.name}". Sync, then stage the change again.`);
 
-  // Held against what the change was staged from, the same way as everywhere: by what the value reads as.
-  const current = profile[mapping.property];
-  const was = mapping.blockedOptionText(change.from) ? true : mapping.allowedOptionText(change.from) ? false : undefined;
-  if (typeof current !== "boolean") throw new PushRefused(`The profile no longer sets "${change.node.name}". Sync, then stage the change again.`);
-  if (current !== was) throw new PushRefused(`"${change.node.name}" is no longer what it was when this change was staged. Sync, then stage the change again.`);
-
-  await graphWrite(token, "PATCH", path, { "@odata.type": WINDOWS10_GENERAL_CONFIGURATION, [mapping.property]: blocked });
+  await graphWrite(token, "PATCH", path, { "@odata.type": WINDOWS10_GENERAL_CONFIGURATION, [mapping.property]: false });
   return true;
 }

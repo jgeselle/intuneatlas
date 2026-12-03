@@ -65,7 +65,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
     assert.equal(policies[0].settings[0].value, "Not allowed.", "cameraBlocked: true should resolve to the blocked option");
   });
 
-  await t.test("maps cameraBlocked: false to the allowed option", async () => {
+  await t.test("cameraBlocked: false is Not configured — the profile leaves the camera alone, it doesn't allow it", async () => {
     global.fetch = withCatalog((async (url: string | URL) => {
       const u = String(url);
       if (u.includes("/deviceManagement/deviceConfigurations?")) {
@@ -76,6 +76,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
               displayName: "Device Restrictions (Allow)",
               "@odata.type": "#microsoft.graph.windows10GeneralConfiguration",
               cameraBlocked: false,
+              cortanaBlocked: false,
               assignments: [],
             },
           ],
@@ -91,7 +92,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
     }) as typeof fetch, { configurationSettings: [CAMERA_DEF_ID] });
 
     const policies = await fetchLegacyDeviceConfigurations("token");
-    assert.equal(policies[0].settings[0].value, "Allowed.");
+    assert.deepEqual(policies, [], "nothing it sets, so nothing to show — and nothing to conflict with");
   });
 
   await t.test("a profile with no mapped property set produces no policy at all", async () => {

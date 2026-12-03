@@ -28,9 +28,12 @@ export interface LegacyMapping {
   property: string;
   /** Confirmed live against a real tenant's Settings Catalog. */
   settingDefinitionId: string;
-  /** Matches the resolved definition's real option display text — confirmed live, not guessed. */
+  /**
+   * Matches the resolved definition's real option display text — confirmed live, not guessed.
+   * Only the blocked option: each of these switches is Block or Not configured in Intune, never
+   * Allow — Graph's `false` is a profile that leaves it alone, not one that allows it.
+   */
   blockedOptionText: (text: string) => boolean;
-  allowedOptionText: (text: string) => boolean;
 }
 
 export const LEGACY_MAPPINGS: LegacyMapping[] = [
@@ -38,31 +41,26 @@ export const LEGACY_MAPPINGS: LegacyMapping[] = [
     property: "cameraBlocked",
     settingDefinitionId: "device_vendor_msft_policy_config_camera_allowcamera",
     blockedOptionText: (t) => t.startsWith("Not allowed"),
-    allowedOptionText: (t) => t.startsWith("Allowed"),
   },
   {
     property: "bluetoothBlocked",
     settingDefinitionId: "device_vendor_msft_policy_config_connectivity_allowbluetooth",
     blockedOptionText: (t) => t.startsWith("Disallow Bluetooth"),
-    allowedOptionText: (t) => t.startsWith("Allow Bluetooth"),
   },
   {
     property: "cortanaBlocked",
     settingDefinitionId: "device_vendor_msft_policy_config_experience_allowcortana",
     blockedOptionText: (t) => t === "Block",
-    allowedOptionText: (t) => t === "Allow",
   },
   {
     property: "screenCaptureBlocked",
     settingDefinitionId: "device_vendor_msft_policy_config_experience_allowscreencapture",
     blockedOptionText: (t) => t.startsWith("Not allowed"),
-    allowedOptionText: (t) => t.startsWith("Allowed"),
   },
   {
     property: "usbBlocked",
     settingDefinitionId: "device_vendor_msft_policy_config_connectivity_allowusbconnection",
     blockedOptionText: (t) => t.startsWith("Not allowed"),
-    allowedOptionText: (t) => t.startsWith("Allowed"),
   },
 ];
 
@@ -107,11 +105,11 @@ export async function fetchLegacyDeviceConfigurations(token: string): Promise<Ra
     const settings: RawSetting[] = [];
 
     for (const mapping of LEGACY_MAPPINGS) {
-      const rawValue = config[mapping.property];
-      if (typeof rawValue !== "boolean") continue; // not configured on this profile
+      // Every profile has every switch; false is "Not configured", what Intune shows for a switch left alone.
+      if (config[mapping.property] !== true) continue;
 
       const definition = await resolveSettingDefinition(token, mapping.settingDefinitionId);
-      const itemId = findOptionItemId(definition.options, rawValue ? mapping.blockedOptionText : mapping.allowedOptionText);
+      const itemId = findOptionItemId(definition.options, mapping.blockedOptionText);
       if (!itemId) continue; // catalog's option text drifted from what MAPPINGS expects — skip rather than crash the scan
 
       // In the shape a Settings Catalog policy's value has for the same setting — so it is edited with the

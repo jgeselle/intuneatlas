@@ -143,7 +143,7 @@ async function pushCatalogSetting(token: string, collection: Collection, change:
   const policy = await graphGet<GraphCatalogPolicy>(token, path, GRAPH_BETA_BASE).catch(async (error: unknown) => {
     if (!(error instanceof Error && /failed: (400|404)\b/.test(error.message))) throw error;
     // Not a Settings Catalog policy by that id: a legacy profile sets the same settings under its own.
-    if (collection === "configurationPolicies" && !change.remove && (await pushLegacySetting(token, change))) return undefined;
+    if (collection === "configurationPolicies" && (await pushLegacySetting(token, change))) return undefined;
     throw new PushRefused("This policy no longer exists.");
   });
   if (!policy) return;
