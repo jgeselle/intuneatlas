@@ -17,6 +17,11 @@ function isTagged(obj: NamedObject): boolean {
 }
 
 export async function teardown(client: SeedClient): Promise<void> {
+  // Role assignments first: a scope tag still in use can't be deleted.
+  const roleAssignments = (await client.getAll<NamedObject>("/deviceManagement/roleAssignments?$select=id,displayName", GRAPH_BETA_BASE)).filter(isTagged);
+  for (const assignment of roleAssignments) await client.del(`/deviceManagement/roleAssignments/${assignment.id}`, GRAPH_BETA_BASE);
+  console.log(`teardown: deleted ${roleAssignments.length} Intune role ${roleAssignments.length === 1 ? "assignment" : "assignments"}.`);
+
   const policies = await client.getAll<NamedObject>("/deviceManagement/configurationPolicies", GRAPH_BETA_BASE);
   const taggedPolicies = policies.filter(isTagged);
   for (const policy of taggedPolicies) {
@@ -44,6 +49,15 @@ export async function teardown(client: SeedClient): Promise<void> {
   }
   const complianceCount = compliancePolicies.length + catalogCompliancePolicies.length;
   console.log(`teardown: deleted ${complianceCount} compliance ${complianceCount === 1 ? "policy" : "policies"}.`);
+
+  // After the policies: a scope tag still on a policy can't be deleted.
+  const scopeTags = (await client.getAll<NamedObject>("/deviceManagement/roleScopeTags?$select=id,displayName", GRAPH_BETA_BASE)).filter(isTagged);
+  for (const tag of scopeTags) await client.del(`/deviceManagement/roleScopeTags/${tag.id}`, GRAPH_BETA_BASE);
+  console.log(`teardown: deleted ${scopeTags.length} scope ${scopeTags.length === 1 ? "tag" : "tags"}.`);
+
+  const users = (await client.getAll<NamedObject>("/users?$select=id,displayName")).filter(isTagged);
+  for (const user of users) await client.del(`/users/${user.id}`);
+  console.log(`teardown: deleted ${users.length} ${users.length === 1 ? "user" : "users"}.`);
 
   const groups = await client.getAll<NamedObject>("/groups?$select=id,displayName");
   const taggedGroups = groups.filter(isTagged);

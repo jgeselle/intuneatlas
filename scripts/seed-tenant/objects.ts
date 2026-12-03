@@ -35,6 +35,8 @@ interface PolicyOptions {
   platforms: string;
   technologies?: string;
   settings: unknown[];
+  /** Intune scope tags on the policy. Left out, Intune gives it the Default tag ("0"). */
+  roleScopeTagIds?: string[];
 }
 
 export async function createConfigurationPolicy(client: SeedClient, options: PolicyOptions): Promise<CreatedPolicy> {
@@ -46,6 +48,7 @@ export async function createConfigurationPolicy(client: SeedClient, options: Pol
       description: options.description ?? "",
       platforms: options.platforms,
       technologies: options.technologies ?? "mdm",
+      ...(options.roleScopeTagIds ? { roleScopeTagIds: options.roleScopeTagIds } : {}),
       settings: options.settings.map((settingInstance) => ({
         "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
         settingInstance,

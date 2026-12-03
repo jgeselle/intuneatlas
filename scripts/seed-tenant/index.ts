@@ -12,6 +12,7 @@ import { seedDependentChoice } from "./scenarios/dependentChoice.js";
 import { seedGroupSetting } from "./scenarios/groupSetting.js";
 import { seedLegacyConflict } from "./scenarios/legacyConflict.js";
 import { seedMultiPlatform } from "./scenarios/multiPlatform.js";
+import { seedScoped } from "./scenarios/scoped.js";
 import { seedVolume } from "./scenarios/volume.js";
 import { teardown } from "./teardown.js";
 
@@ -29,6 +30,7 @@ const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedCli
   legacyConflict: (client) => seedLegacyConflict(client, arg),
   dependentChoice: (client) => seedDependentChoice(client, arg),
   compliance: (client) => seedCompliance(client),
+  scoped: (client) => seedScoped(client),
   teardown: (client) => teardown(client),
 };
 

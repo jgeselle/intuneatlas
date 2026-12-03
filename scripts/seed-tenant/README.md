@@ -17,6 +17,8 @@ with these Application permissions (admin-consented):
 - `DeviceManagementConfiguration.ReadWrite.All`
 - `Group.ReadWrite.All`
 - `Organization.Read.All` (so it can show you which tenant it connected to)
+- `User.ReadWrite.All` and `DeviceManagementRBAC.ReadWrite.All` (only for
+  `scoped`: a test user, a scope tag and an Intune role assignment)
 
 Point it only at your test tenant. Never reuse a production-tenant
 credential here.
@@ -83,9 +85,17 @@ same way as the first).
   keyword: `Flash`. Exercises the fix in
   `src/scan/configurationPolicies.ts` for a dependent child being
   silently dropped entirely.
-- `teardown` — deletes every group, configuration policy, and legacy
-  device configuration profile this toolkit created (anything tagged
-  `[intuneatlas-test]`), nothing else.
+- `scoped` — someone who works within an Intune scope tag: a "Berlin"
+  scope tag, a policy tagged Berlin only, two policies with the Default
+  tag only (one conflicting with Berlin's on the camera, one setting
+  something Berlin doesn't), and a test user holding the built-in
+  "Policy and Profile manager" role limited to the Berlin tag. The user's
+  password is printed once. For testing scope-aware scanning
+  (`src/scan/merge.ts`).
+- `teardown` — deletes every Intune role assignment, group, configuration
+  policy, legacy device configuration profile, compliance policy, scope
+  tag and user this toolkit created (anything tagged `[intuneatlas-test]`),
+  nothing else.
 
 Every scenario resolves setting definitions by keyword search at run
 time rather than hardcoding a `settingDefinitionId` — there's no way to
