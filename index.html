@@ -463,7 +463,7 @@
 
   <span class="ok">✓</span> signed in <span class="dim">— admin@contoso.onmicrosoft.com (read-only)</span>
   <span class="ok">✓</span> 41 policies <span class="dim">→</span> 1,847 settings indexed <span class="dim">in 3m 41s</span>
-  <span class="ok">✓</span> <span class="crit">6 conflicts</span> <span class="dim">·</span> <span class="warnk">23 below baseline</span> <span class="dim">·</span> 9 missing
+  <span class="ok">✓</span> <span class="crit">6 conflicts</span> <span class="dim">·</span> <span class="warnk">23 differ from baseline</span> <span class="dim">·</span> 9 missing
 
   <span class="dim">→</span> <span class="path">http://localhost:7878</span>
 </pre>
@@ -488,7 +488,7 @@
             <span>Windows 10 · Defender Antivirus – Baseline</span>
           </span>
           <span class="idx-val">Disabled</span>
-          <span class="chip chip-below">Below baseline</span>
+          <span class="chip chip-below">Differs from baseline</span>
         </div>
         <div class="idx-row">
           <span class="idx-main">
@@ -529,7 +529,7 @@
           <p>Same setting, different values, reaching the same group. Policies for different groups can differ without it counting. Each policy is shown with its value and who it's assigned to.</p>
         </div>
         <div class="box">
-          <span class="chip chip-below">Below baseline</span>
+          <span class="chip chip-below">Differs from baseline</span>
           <h3>Weaker than the benchmark</h3>
           <p>Checked against the baselines you have active. Each finding names the baseline it comes from and explains why.</p>
         </div>
@@ -675,7 +675,7 @@
           <h3>check &mdash; <code style="font-family:var(--mono);font-size:.8125rem;font-weight:400">intuneatlas check</code></h3>
           <p>
             The tenant, or one group, against your baselines. With <code>--scan</code> and a client secret it scans
-            first, unattended. Text, JSON or CSV, and exit code 1 when anything is below baseline, in conflict or
+            first, unattended. Text, JSON or CSV, and exit code 1 when anything differs from baseline, is in conflict or is
             missing.
           </p>
         </div>
@@ -696,11 +696,11 @@
   <span class="dim">Contoso · all policies</span>
   <span class="dim">Baseline: OIB Windows 4.0.1 — 798 settings in 70 policies</span>
 
-  <span class="dim">Below baseline     6</span>
-  <span class="dim">Conflict           2</span>
-  <span class="dim">Missing           41</span>
-  <span class="dim">Meets baseline   749</span>
-  <span class="crit">exit 1</span>  <span class="dim">— something is below baseline, in conflict or missing</span>
+  <span class="dim">Differs from baseline      6</span>
+  <span class="dim">Conflict                   2</span>
+  <span class="dim">Missing                   41</span>
+  <span class="dim">Meets baseline           749</span>
+  <span class="crit">exit 1</span>  <span class="dim">— something differs from baseline, is in conflict or is missing</span>
 
 </pre>
       </div>

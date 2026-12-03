@@ -285,7 +285,7 @@
         <ul>
           <li>
             <b>Settings</b> — everything Settings Catalog policies configure, on any platform, grouped by
-            category. Each setting is in one of six states: Conflict, Below baseline, Missing, Not assigned,
+            category. Each setting is in one of six states: Conflict, Differs from baseline, Missing, Not assigned,
             Meets baseline or Not checked. Rows of custom OMA-URI profiles are settings too, one per row, by
             their OMA-URI. Intune encrypts their text and certificate values, so those show by file name or
             as encrypted, and they can't be edited in the app.
@@ -505,7 +505,7 @@ settings:
 <span class="p">$</span> intuneatlas search bitlocker
 <span class="p">$</span> intuneatlas check --group "Pilot ring" --baseline https://github.com/SkipToTheEndpoint/OpenIntuneBaseline/tree/main/WINDOWS</pre>
         <p>
-          <code>check</code> exits with 1 when something is below baseline, in conflict or missing, so it can
+          <code>check</code> exits with 1 when something differs from baseline, is in conflict or is missing, so it can
           gate a scheduled job; <code>check --scan</code> does the scan and the check in one command. See the
           <a href="/docs/cli.html#check">CLI reference</a>.
         </p>

@@ -73,9 +73,13 @@ Every setting is in exactly one of six states:
 - **Conflict** — two policies set the same setting to different values and
   can reach the same group. Different values for different groups, such as
   update rings, are not a conflict.
-- **Below baseline** — the setting falls short of a baseline you've loaded:
-  the Open Intune Baseline, a CIS export, or your own gold-standard policies.
+- **Differs from baseline** — the setting isn't what a baseline you've loaded
+  says: the Open Intune Baseline, a CIS export, or your own gold-standard
+  policies. It may be weaker or stricter; which way is stronger isn't known.
 - **Missing** — a baseline expects a setting that no policy configures.
+  Administrative Templates profiles and security baselines from the older
+  templates aren't read; a setting configured only there shows as Missing, and
+  the line under **Sync now** says how many of those the tenant has.
 - **Not assigned** — a policy sets it, but the policy isn't assigned to any
   group, so it doesn't reach any devices.
 - **Meets baseline** / **Not checked** — passing, or not covered by any
