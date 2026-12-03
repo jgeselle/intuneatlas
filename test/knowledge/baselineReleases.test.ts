@@ -53,12 +53,12 @@ test("baselineReleaseChanges: each release against the one before it, in order o
     },
     async (dir) => {
       const schemas = { [UAC]: { name: "Admin Approval Mode", options: [{ id: `${UAC}_0`, label: "Legacy Admin Approval Mode" }, { id: `${UAC}_1`, label: "Administrator protection" }] } };
-      const changes = baselineReleaseChanges(await loadBaselines(dir), UAC, schemas as never);
+      const changes = baselineReleaseChanges(await loadBaselines(dir), schemas as never)[UAC];
       assert.deepEqual(changes, [
         { pack: "oib/windows-10.1", name: "OIB Windows 10.1", version: "10.1", released: "2026-11-05", previousVersion: "10.0", kind: "changed", from: "Administrator protection", to: "Legacy Admin Approval Mode" },
         { pack: "oib/windows-10.0", name: "OIB Windows 10.0", version: "10.0", released: "2026-09-30", previousVersion: "9.0", kind: "changed", from: "Legacy Admin Approval Mode", to: "Administrator protection" },
       ]);
-      assert.deepEqual(baselineReleaseChanges(await loadBaselines(dir), "other"), [], "a setting no release changed has nothing to show");
+      assert.deepEqual(Object.keys(baselineReleaseChanges(await loadBaselines(dir))), [UAC], "a setting no release changed has nothing to show");
     },
   );
 });
@@ -75,11 +75,11 @@ test("baselineReleaseChanges: a setting coming into a baseline, or leaving it, i
       const rules = await loadBaselines(dir);
       // "Win" and "win" are one baseline.
       assert.deepEqual(
-        baselineReleaseChanges(rules, "arriving").map((c) => [c.kind, c.from, c.to]),
+        baselineReleaseChanges(rules).arriving.map((c) => [c.kind, c.from, c.to]),
         [["added", undefined, "arriving_1"]],
       );
       assert.deepEqual(
-        baselineReleaseChanges(rules, "leaving").map((c) => [c.kind, c.from, c.to]),
+        baselineReleaseChanges(rules).leaving.map((c) => [c.kind, c.from, c.to]),
         [["removed", "leaving_1", undefined]],
       );
     },
@@ -102,7 +102,7 @@ test("baselineReleaseChanges: only releases of the same baseline are compared; p
       "oib/older/p.json": policy("A", { s: "4" }),
     },
     async (dir) => {
-      assert.deepEqual(baselineReleaseChanges(await loadBaselines(dir), "s"), []);
+      assert.deepEqual(baselineReleaseChanges(await loadBaselines(dir)), {});
     },
   );
 });
@@ -123,7 +123,7 @@ test("baselineReleaseChanges: a release's value is every policy's value for the 
       "oib/windows-3/b.json": policy("Ring B", { defer: "3" }),
     },
     async (dir) => {
-      const changes = baselineReleaseChanges(await loadBaselines(dir), "defer");
+      const changes = baselineReleaseChanges(await loadBaselines(dir)).defer;
       assert.deepEqual(
         changes.map((c) => [c.version, c.from, c.to]),
         [["3", "defer_14\ndefer_7", "defer_14\ndefer_3"]],

@@ -6,7 +6,6 @@ import { handlePushChange, handleRevertChange, handleStageChange, handleUpdateCh
 import { fromThisOrigin, isLoopbackHostHeader, logRequestError, READ_METHODS } from "./http.js";
 import { handleDeleteNote, handleNoteRequest } from "./notes.js";
 import { handleReminders, settingVisible } from "./reminders.js";
-import { handleReleases } from "./knowledge.js";
 import { createScanJobs, handleHistory, handleScanRequest, handleScanStatus, handleScope } from "./scans.js";
 import { serveStatic } from "./static.js";
 import type { StartServerOptions } from "./types.js";
@@ -176,11 +175,6 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
 
       if (req.method === "GET" && req.url?.startsWith("/api/history?")) {
         await handleHistory(req, res, options.onHistoryRequest, viewer, options.onRecentHistory);
-        return;
-      }
-
-      if (req.method === "GET" && req.url?.startsWith("/api/releases?")) {
-        await handleReleases(req, res, options.onReleasesRequest, viewer, () => currentReport);
         return;
       }
 

@@ -48,6 +48,7 @@ export interface VerdictPatch {
   belowBaselineCount: number;
   baselinePacks: BaselinePack[];
   activeBaselinePacks: string[] | null;
+  baselineReleases: Report["baselineReleases"];
   baselineFolder?: string;
 }
 

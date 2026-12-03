@@ -94,7 +94,7 @@ export async function handleManageBaselines(
  * already holds everything else. Per real setting just its verdict
  * (state, recommendations, checks); the synthetic "Missing" entries in
  * full, since they exist only because of the baselines; and the pack
- * list and selection. Sending this instead of the whole report again
+ * list, selection and what the releases changed. Sending this instead of the whole report again
  * keeps a baseline toggle to a fraction of the size.
  */
 export function baselineVerdicts(report: unknown): unknown {
@@ -103,6 +103,7 @@ export function baselineVerdicts(report: unknown): unknown {
     belowBaselineCount: number;
     baselinePacks?: unknown;
     activeBaselinePacks?: unknown;
+    baselineReleases?: unknown;
     baselineFolder?: unknown;
   };
   const verdicts: Record<string, { state: string; recs: unknown; checks: unknown }> = {};
@@ -117,6 +118,7 @@ export function baselineVerdicts(report: unknown): unknown {
     belowBaselineCount: r.belowBaselineCount,
     baselinePacks: r.baselinePacks ?? [],
     activeBaselinePacks: r.activeBaselinePacks ?? null,
+    baselineReleases: r.baselineReleases ?? {},
     ...(r.baselineFolder ? { baselineFolder: r.baselineFolder } : {}),
   };
 }

@@ -116,11 +116,6 @@ export interface StartServerOptions {
    * time, narrowed by kind, words and the policies the viewer may see; with the counts per kind.
    */
   onRecentHistory?: (query: RecentHistoryQuery) => RecentHistoryAnswer | Promise<RecentHistoryAnswer>;
-  /**
-   * What the releases of each baseline changed about one setting, by its definition id, newest
-   * first (BaselineReleaseChange). Given the report as it stands, for the setting's names and labels.
-   */
-  onReleasesRequest?: (definitionId: string, report: unknown) => unknown[] | Promise<unknown[]>;
   baselines?: {
     add: (input: AddPackInput) => Promise<string>;
     rename: (pack: string, name: string) => Promise<void>;

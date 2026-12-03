@@ -449,6 +449,8 @@ function initialDraft(source: SettingIndexSource): SettingValueNode | null {
  */
 interface SettingDrawerProps {
   entry: SettingIndexEntry;
+  /** What baselines' releases changed about it, newest first — it comes with the report. */
+  releases?: BaselineReleaseChange[];
   notes: Note[];
   reminders?: Reminder[];
   onAddReminder?: (input: ReminderInput) => Promise<boolean>;
@@ -468,7 +470,7 @@ interface SettingDrawerProps {
   scannedAt: string;
 }
 
-function SettingDrawer({ entry, notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt }: SettingDrawerProps) {
+function SettingDrawer({ entry, releases = [], notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt }: SettingDrawerProps) {
   // What scans have seen change in this setting — asked for when it is opened, and again after a new
   // scan. A setting no policy has any more (Missing) is asked for under the key it had while one did:
   // its history is how it came to be missing. With nothing recorded, a Missing setting shows no section.
@@ -489,22 +491,6 @@ function SettingDrawer({ entry, notes, reminders = [], onAddReminder, onComplete
       stale = true;
     };
   }, [entry.key, entry.state, scannedAt]);
-  // What baselines' releases changed about it — read from the baselines, so asked for once per setting.
-  const [releases, setReleases] = useState<BaselineReleaseChange[] | undefined>(undefined);
-  useEffect(() => {
-    setReleases(undefined);
-    if (!entry.definitionId) return;
-    let stale = false;
-    fetch("/api/releases?definition=" + encodeURIComponent(entry.definitionId))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body: { changes?: BaselineReleaseChange[] } | null) => {
-        if (!stale && body) setReleases(body.changes ?? []);
-      })
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-  }, [entry.definitionId]);
   const recs = entry.recs;
   const checks = entry.checks ?? [];
   const schemas = entry.schemas;

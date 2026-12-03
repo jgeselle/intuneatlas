@@ -8,7 +8,7 @@ import { baselineDirs, loadBaselines, userBaselinesDir } from "../baselines/load
 import { scopeToGroup } from "../scan/scope.js";
 import { addPack, removePack, renamePack } from "../baselines/manage.js";
 import { listBaselinePacks, type BaselinePack } from "../baselines/packs.js";
-import { baselineReleaseChanges } from "../knowledge/baselineReleases.js";
+import { baselineReleaseChanges, type BaselineReleaseChange } from "../knowledge/baselineReleases.js";
 import type { SettingSchema } from "../scan/types.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport, type ScanReport } from "../scan/report.js";
 import { LOOPBACK_HOSTS, startServer } from "../server/staticServer.js";
@@ -46,7 +46,14 @@ export interface UiOptions {
 /** Raw — settings carry no baseline judgment yet, notes/changes are tenant-wide and shared. */
 type RawEnrichedReport = ScanReport & { notes: Record<string, Note[]>; changes: Record<string, StagedChange> };
 /** What actually gets served — judged for one specific viewer's own active-baseline selection. */
-export type ViewerReport = RawEnrichedReport & { baselinePacks: BaselinePack[]; activeBaselinePacks: string[] | null; baselineFolder?: string; visibilityError?: string };
+export type ViewerReport = RawEnrichedReport & {
+  baselinePacks: BaselinePack[];
+  activeBaselinePacks: string[] | null;
+  /** What each baseline's releases changed, by setting definition id — see knowledge/baselineReleases.ts. */
+  baselineReleases: Record<string, BaselineReleaseChange[]>;
+  baselineFolder?: string;
+  visibilityError?: string;
+};
 
 export async function runUi(options: UiOptions): Promise<void> {
   // The environment variables are for where there is no command line to speak of — a container:
@@ -89,8 +96,6 @@ export async function runUi(options: UiOptions): Promise<void> {
     onScopeReport: (report, groupId) => scopeToGroup(report as RawEnrichedReport, groupId),
     onHistoryRequest: (settingKey) => getSettingHistory(tenantId, settingKey),
     onRecentHistory: (query) => ({ events: getRecentHistory(tenantId, query), counts: countRecentHistory(tenantId, query) }),
-    onReleasesRequest: async (definitionId, report) =>
-      baselineReleaseChanges(await loadBaselines(baselineDirs(baselinePath)), definitionId, schemasFor(report as RawEnrichedReport | null, definitionId)),
     // With --baseline the baselines come from a folder of the operator's choosing; that isn't the app's to write to.
     ...(baselinePath
       ? {}
@@ -183,10 +188,10 @@ async function runViewerTriggeredScan(tenantId: string, graphToken: string, base
  * attaches the full discovered pack list too so the picker always has
  * something to show regardless of what's currently selected.
  */
-/** What the report knows of one setting's names and labels: the scan's own, and those looked up for the baselines. */
-function schemasFor(report: RawEnrichedReport | null, definitionId: string): Record<string, SettingSchema> {
-  const schemas: Record<string, SettingSchema> = { ...report?.baselineDefinitions?.schemas };
-  for (const entry of report?.settings ?? []) if (entry.definitionId === definitionId) Object.assign(schemas, entry.schemas);
+/** What the report knows of settings' names and labels: the scan's own, and those looked up for the baselines. */
+function schemasOf(report: RawEnrichedReport): Record<string, SettingSchema> {
+  const schemas: Record<string, SettingSchema> = { ...report.baselineDefinitions?.schemas };
+  for (const entry of report.settings) Object.assign(schemas, entry.schemas);
   return schemas;
 }
 
@@ -204,6 +209,8 @@ async function evaluateForViewer(
 ): Promise<ViewerReport> {
   const baselineRules = await loadBaselines(baselineDirs(baselinePath));
   const activePacks = getSelectedPacks(viewer.id);
+  // What each baseline's releases changed, from every baseline (not only the viewer's active ones) — knowledge, not a judgment.
+  const baselineReleases = baselineReleaseChanges(baselineRules, schemasOf(report));
   // Narrowed first, so baselines judge only what this viewer may see.
   if (viewer.visiblePolicies) report = narrowForViewer(report, viewer.visiblePolicies);
   // The lookup table has done its job once the report is judged; the browser never reads it.
@@ -218,6 +225,7 @@ async function evaluateForViewer(
       editable: !baselinePath && existsSync(join(userBaselinesDir(), ...pack.path.split("/"))),
     })),
     activeBaselinePacks: activePacks ?? null,
+    baselineReleases,
     // Said, rather than left as an empty page: an IntuneAtlas role without an Intune role shows nothing.
     ...(viewer.visibilityError
       ? { visibilityError: viewer.visibilityError }

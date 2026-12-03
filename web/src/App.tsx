@@ -90,6 +90,7 @@ function withBaselineVerdicts(report: Report, patch: VerdictPatch | undefined): 
     belowBaselineCount: patch.belowBaselineCount,
     baselinePacks: patch.baselinePacks,
     activeBaselinePacks: patch.activeBaselinePacks,
+    baselineReleases: patch.baselineReleases,
     ...(patch.baselineFolder ? { baselineFolder: patch.baselineFolder } : {}),
   };
 }
@@ -865,6 +866,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
         <SettingDrawer
           scannedAt={report.scannedAt}
           entry={openSetting}
+          releases={report.baselineReleases?.[openSetting.definitionId ?? ""] ?? []}
           notes={notes[openSetting.key] || []}
           reminders={reminders.filter((r) => r.targetKey === openSetting.key)}
           onAddReminder={(input) => addReminder(openSetting, input)}
