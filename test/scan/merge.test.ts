@@ -78,7 +78,7 @@ test("mergeScans: compliance and enrollment policies outside the scan are carrie
   assert.deepEqual(merged.unreadable, ["enrollment"]);
 });
 
-function mockGraph(t: { after: (fn: () => void) => void }, answer: (path: string) => number): string[] {
+function mockGraph(t: { after: (fn: () => void) => void }, answer: (path: string) => number | { status: number; code: string }): string[] {
   const asked: string[] = [];
   const original = global.fetch;
   t.after(() => {
@@ -87,8 +87,9 @@ function mockGraph(t: { after: (fn: () => void) => void }, answer: (path: string
   global.fetch = (async (url: string | URL | Request) => {
     const path = String(url).split("/deviceManagement/")[1].split("?")[0];
     asked.push(path);
-    const status = answer(path);
-    return new Response(JSON.stringify(status === 200 ? { id: path } : { error: {} }), { status, statusText: String(status), headers: { "content-type": "application/json" } });
+    const answered = answer(path);
+    const { status, code } = typeof answered === "number" ? { status: answered, code: "" } : answered;
+    return new Response(JSON.stringify(status === 200 ? { id: path } : { error: { code } }), { status, statusText: String(status), headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   return asked;
 }
@@ -101,4 +102,17 @@ test("policiesGone: gone only when every place it could be answers 404; forbidde
   assert.deepEqual([...(await policiesGone("token", before, after))], ["deleted"]);
   // A Settings Catalog policy is looked for where a legacy one would be too, before it's called gone.
   assert.deepEqual(asked.sort(), ["configurationPolicies/deleted", "configurationPolicies/out-of-scope", "deviceConfigurations/deleted"]);
+});
+
+test("policiesGone: as Intune answers live — a policy outside the scanner's scope tags is kept, one that doesn't exist is gone", async (t) => {
+  mockGraph(t, (path) =>
+    path.endsWith("/munich")
+      ? { status: 400, code: "ConditionNotMet" }
+      : path.startsWith("configurationPolicies/")
+        ? { status: 400, code: "ResourceNotFound" }
+        : 404,
+  );
+  const before = scan(MONDAY, [], { munich: "catalog", deleted: "catalog", berlin: "catalog" });
+  const after = scan(TUESDAY, [], { berlin: "catalog" });
+  assert.deepEqual([...(await policiesGone("token", before, after))], ["deleted"]);
 });

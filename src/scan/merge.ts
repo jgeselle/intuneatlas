@@ -112,12 +112,14 @@ const PATHS: Record<PolicyKind, Array<{ path: string; beta?: boolean }>> = {
  * Of the policies the stored report has and a new scan didn't see, the
  * ones that are gone from Intune — not merely outside what the scanner
  * may see. Each is asked for by id: gone only when every place it could
- * be answers 404. Forbidden, or any other answer, keeps it. A kind the
- * scanner couldn't read at all isn't asked about: none of it was seen.
+ * be says it doesn't exist. Any other answer keeps it. A kind the scanner
+ * couldn't read at all isn't asked about: none of it was seen.
  *
- * Whether Intune answers 404 or 403 for a policy outside the scanner's
- * scope tags is not yet confirmed live. If it is 404, such a policy is
- * taken as gone, which is what every scan did before this existed.
+ * Confirmed live, as someone whose Intune role covers one scope tag:
+ * a policy outside it answers 400 ConditionNotMet ("Resource does not
+ * contain a tag allowed by the current role"), and an id that doesn't
+ * exist answers 400 ResourceNotFound — not 404. Both are taken as
+ * "doesn't exist", 404 too.
  */
 export async function policiesGone(token: string, previous: ScanReport, current: ScanReport, concurrency = 8): Promise<Set<string>> {
   const previousPolicies = policiesOf(previous);
@@ -139,13 +141,16 @@ export async function policiesGone(token: string, previous: ScanReport, current:
   return gone;
 }
 
+const doesNotExist = (err: unknown) =>
+  err instanceof Error && (/failed: 404\b/.test(err.message) || (/failed: 400\b/.test(err.message) && /"ResourceNotFound"/.test(err.message)));
+
 async function isGone(token: string, id: string, places: Array<{ path: string; beta?: boolean }>): Promise<boolean> {
   for (const place of places) {
     try {
       await graphGet(token, `/deviceManagement/${place.path}/${encodeURIComponent(id)}?$select=id`, ...(place.beta ? [GRAPH_BETA_BASE] : []));
       return false;
     } catch (err) {
-      if (!(err instanceof Error && /failed: 404\b/.test(err.message))) return false;
+      if (!doesNotExist(err)) return false;
     }
   }
   return true;
