@@ -11,6 +11,7 @@ import type { BaselineRule } from "../baselines/types.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport, type ScanReport } from "../scan/report.js";
 import { scopeToGroup } from "../scan/scope.js";
 import { getLatestScan, recordScan } from "../storage/scans.js";
+import { mergeWithPrevious } from "../scan/merge.js";
 import { buildCheckResult, formatCsv, formatText, resolveGroup } from "./checkResult.js";
 
 export interface CheckOptions extends ResolveAuthOptions {
@@ -66,7 +67,9 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
       }
       say("Scanning the tenant …");
       // The baseline is known to the scan, so settings it expects and the tenant lacks are looked up by name.
-      raw = await buildReport(await auth.getToken(), auth.flow, auth.tenantId, baselineDefinitionIds(rules));
+      const token = await auth.getToken();
+      // Set into the stored scan: whoever scans may see only part of the tenant (see scan/merge.ts).
+      raw = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(rules)));
       recordScan(raw);
     } else {
       const stored = getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);

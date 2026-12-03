@@ -21,6 +21,7 @@ import { addReminder, completeReminder, deleteReminder, getReminder, listReminde
 import { applyPush } from "../push/apply.js";
 import { countRecentHistory, getRecentHistory, getSettingHistory } from "../storage/history.js";
 import { getLatestScan, recordScan } from "../storage/scans.js";
+import { mergeWithPrevious } from "../scan/merge.js";
 import { clearSelectedPacks, getSelectedPacks, setSelectedPacks } from "../storage/baselineSelections.js";
 import {
   getAllChanges,
@@ -181,7 +182,8 @@ async function runViewerTriggeredScan(tenantId: string, graphToken: string, base
   // different baseline selection later never needs another scan.
   // The baselines only tell the scan which definitions to also look up, so settings a baseline expects but the tenant lacks have names.
   const baselineRules = await loadBaselines(baselineDirs(baselinePath));
-  const rawReport = await buildReport(graphToken, "interactive-browser", tenantId, baselineDefinitionIds(baselineRules));
+  // Set into the stored scan: whoever presses Sync may see only part of the tenant (see scan/merge.ts).
+  const rawReport = await mergeWithPrevious(graphToken, getLatestScan(tenantId), await buildReport(graphToken, "interactive-browser", tenantId, baselineDefinitionIds(baselineRules)));
   recordScan(rawReport);
   return rawReport;
 }

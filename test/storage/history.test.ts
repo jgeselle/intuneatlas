@@ -203,3 +203,26 @@ test("history: the tenant-wide log is searched, filtered and narrowed to a viewe
   assert.deepEqual(countRecentHistory("woodgrove", {}), { pushed: 1, seen: 2 });
   assert.deepEqual(countRecentHistory("woodgrove", { words: ["camera"] }), { pushed: 1, seen: 1 });
 });
+
+test("history: a scan of part of the tenant, set into the stored one, records nothing about the part it couldn't see", async () => {
+  const { mergeScans } = await import("../../src/scan/merge.js");
+  const { getLatestScan } = await import("../../src/storage/scans.js");
+  const tenant = "scoped-tenant";
+  const seen = (at: string, ids: string[]) => Object.fromEntries(ids.map((id) => [id, { kind: "catalog" as const, seenAt: at }]));
+
+  // Someone who sees everything.
+  recordScan({ ...scan(tenant, "2026-12-01T08:00:00.000Z", [entry("camera", [["berlin", "Block"]]), entry("defer", [["munich", "7"]])]), policies: seen("2026-12-01T08:00:00.000Z", ["berlin", "munich"]) });
+  // Someone scoped to Berlin, which changes its camera setting.
+  const berlin = { ...scan(tenant, "2026-12-02T08:00:00.000Z", [entry("camera", [["berlin", "Allow"]])]), policies: seen("2026-12-02T08:00:00.000Z", ["berlin"]) };
+  recordScan(mergeScans(getLatestScan(tenant)!, berlin, new Set()));
+
+  assert.deepEqual(getSettingHistory(tenant, "defer"), [], "Munich's setting isn't recorded as removed");
+  assert.deepEqual(getSettingHistory(tenant, "camera").map((e) => [e.kind, e.policyId, e.from, e.to]), [["changed", "berlin", "Block", "Allow"]]);
+  // Kept with the scan: Munich last seen on the first day.
+  assert.deepEqual(getLatestScan(tenant)?.policies?.munich, { kind: "catalog", seenAt: "2026-12-01T08:00:00.000Z" });
+
+  // Munich's policy is deleted, and Berlin's scanner finds it gone.
+  const later = { ...scan(tenant, "2026-12-03T08:00:00.000Z", [entry("camera", [["berlin", "Allow"]])]), policies: seen("2026-12-03T08:00:00.000Z", ["berlin"]) };
+  recordScan(mergeScans(getLatestScan(tenant)!, later, new Set(["munich"])));
+  assert.deepEqual(getSettingHistory(tenant, "defer").map((e) => [e.kind, e.policyId]), [["removed", "munich"]]);
+});

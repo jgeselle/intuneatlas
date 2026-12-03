@@ -14,6 +14,7 @@ interface ScanRow {
   legacy_policy_count: number;
   baseline_definitions_json: string | null;
   groups_json: string | null;
+  policies_json: string | null;
 }
 
 interface SettingsSnapshotRow {
@@ -50,7 +51,7 @@ export function recordScan(report: ScanReport): void {
   try {
     const scanResult = db
       .prepare(
-        `INSERT INTO scans (scanned_at, flow, tenant, tenant_name, policy_count, legacy_policy_count, baseline_definitions_json, groups_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO scans (scanned_at, flow, tenant, tenant_name, policy_count, legacy_policy_count, baseline_definitions_json, groups_json, policies_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         report.scannedAt,
@@ -61,6 +62,7 @@ export function recordScan(report: ScanReport): void {
         report.legacyPolicyCount,
         report.baselineDefinitions ? JSON.stringify(report.baselineDefinitions) : null,
         report.groups ? JSON.stringify(report.groups) : null,
+        report.policies ? JSON.stringify({ policies: report.policies, unreadable: report.unreadable ?? [] }) : null,
       );
     const scanId = scanResult.lastInsertRowid;
 
@@ -108,6 +110,11 @@ export function recordScan(report: ScanReport): void {
     db.exec("ROLLBACK");
     throw err;
   }
+}
+
+function policiesFrom(json: string): Pick<ScanReport, "policies" | "unreadable"> {
+  const { policies, unreadable } = JSON.parse(json) as Required<Pick<ScanReport, "policies" | "unreadable">>;
+  return { policies, ...(unreadable.length ? { unreadable } : {}) };
 }
 
 /** Reconstructs the same ScanReport shape the rest of the codebase already expects — callers don't need to know storage changed underneath. */
@@ -170,5 +177,6 @@ export function getLatestScan(tenant?: string): ScanReport | undefined {
     enrollmentConfigurations,
     ...(scan.groups_json ? { groups: JSON.parse(scan.groups_json) as ScanReport["groups"] } : {}),
     ...(scan.baseline_definitions_json ? { baselineDefinitions: JSON.parse(scan.baseline_definitions_json) as ScanReport["baselineDefinitions"] } : {}),
+    ...(scan.policies_json ? policiesFrom(scan.policies_json) : {}),
   };
 }

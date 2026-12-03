@@ -3,7 +3,8 @@ import { resolveAuth, type ResolveAuthOptions } from "../auth/index.js";
 import { can } from "../auth/roles.js";
 import { baselineDirs, loadBaselines } from "../baselines/loader.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport } from "../scan/report.js";
-import { recordScan } from "../storage/scans.js";
+import { mergeWithPrevious } from "../scan/merge.js";
+import { getLatestScan, recordScan } from "../storage/scans.js";
 
 export interface ScanOptions extends ResolveAuthOptions {
   out?: string;
@@ -26,7 +27,8 @@ export async function runScan(options: ScanOptions): Promise<void> {
   // (The baselines are read first only so the scan can also look up the
   // definitions they mention — what a setting is called, not how it's judged.)
   const baselineRules = await loadBaselines(baselineDirs(options.baseline));
-  const rawReport = await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(baselineRules));
+  // Set into the stored scan: whoever scans may see only part of the tenant (see scan/merge.ts).
+  const rawReport = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(baselineRules)));
   recordScan(rawReport);
 
   const report = applyBaselinesToReport(rawReport, baselineRules);

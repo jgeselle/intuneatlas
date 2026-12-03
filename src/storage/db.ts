@@ -232,6 +232,11 @@ function migrate(db: DatabaseSync): void {
   if (!scanColumns.some((c) => c.name === "baseline_definitions_json")) {
     db.exec(`ALTER TABLE scans ADD COLUMN baseline_definitions_json TEXT`);
   }
+  // policies_json — every policy in the scan with its kind and when it was last seen, and the kinds
+  // the scan couldn't read (see scan/merge.ts).
+  if (!scanColumns.some((c) => c.name === "policies_json")) {
+    db.exec(`ALTER TABLE scans ADD COLUMN policies_json TEXT`);
+  }
 
   // staged_by (role-based access control) — rows from before this column
   // existed get '', which never matches a real signed-in id, so they

@@ -14,6 +14,7 @@ import { fetchLegacyDeviceConfigurations } from "./deviceConfigurations.js";
 import { fetchEnrollmentConfigurations } from "./enrollmentConfigurations.js";
 import { buildSettingIndex } from "./index.js";
 import { fetchTenantDisplayName } from "./organization.js";
+import type { PolicyKind } from "./visibility.js";
 
 export interface ScanReport {
   scannedAt: string;
@@ -51,7 +52,19 @@ export interface ScanReport {
   groups?: GroupDirectory;
   /** Set on a report narrowed to one group (see scopeToGroup): every policy left in it reaches that group. */
   scopedToGroup?: string;
+  /**
+   * Every policy in the report, by id: which kind it is and when a scan
+   * last saw it. A scan by someone who sees only part of the tenant
+   * refreshes their part; the rest keeps the date it was last seen (see
+   * scan/merge.ts). Absent on scans stored before this was kept.
+   */
+  policies?: Record<string, { kind: PolicyKind; seenAt: string }>;
+  /** Kinds of policy this scan wasn't allowed to read — the scanner's Intune role has no read access to them. */
+  unreadable?: PolicyKind[];
 }
+
+/** Whether Graph refused a list outright: the signed-in person's Intune role can't read that kind of policy. */
+const denied = (err: unknown) => err instanceof Error && /failed: 403\b/.test(err.message);
 
 /**
  * Pulls raw tenant facts from Graph and merges them — nothing baseline-
@@ -67,11 +80,19 @@ export interface ScanReport {
 export async function buildReport(token: string, flow: string, tenant: string, baselineDefinitionIds: string[] = []): Promise<ScanReport> {
   // First, so nothing below asks for a definition the catalog is about to bring anyway.
   await loadCatalog(token, (message) => console.error(message));
+  // A kind the scanner's Intune role can't read is left out of their scan rather than failing it.
+  const unreadable: PolicyKind[] = [];
+  const readable = <T>(kind: PolicyKind, read: Promise<T>, none: T): Promise<T> =>
+    read.catch((err: unknown) => {
+      if (!denied(err)) throw err;
+      unreadable.push(kind);
+      return none;
+    });
   const [policies, legacyPolicies, compliance, enrollmentConfigurations, tenantName] = await Promise.all([
-    fetchConfigurationPolicies(token),
-    fetchLegacyDeviceConfigurations(token),
-    fetchCompliancePolicies(token),
-    fetchEnrollmentConfigurations(token),
+    readable("catalog", fetchConfigurationPolicies(token), []),
+    readable("legacy", fetchLegacyDeviceConfigurations(token), []),
+    readable("compliance", fetchCompliancePolicies(token), { policies: [], settings: [] }),
+    readable("enrollment", fetchEnrollmentConfigurations(token), []),
     fetchTenantDisplayName(token),
   ]);
   const compliancePolicies = compliance.policies;
@@ -92,8 +113,16 @@ export async function buildReport(token: string, flow: string, tenant: string, b
   const unknown = baselineDefinitionIds.filter((id) => !known.has(id) && (!isComplianceDefinition(id) || inComplianceCatalog(id)));
   const baselineDefinitions = unknown.length > 0 ? await resolveBaselineDefinitions(token, unknown) : undefined;
 
+  const scannedAt = new Date().toISOString();
+  const seen: Record<string, { kind: PolicyKind; seenAt: string }> = {};
+  const saw = (kind: PolicyKind, ids: string[]) => ids.forEach((id) => (seen[id] = { kind, seenAt: scannedAt }));
+  saw("catalog", policies.map((p) => p.id));
+  saw("legacy", legacyPolicies.map((p) => p.id));
+  saw("compliance", [...compliancePolicies, ...compliance.settings].map((p) => p.id));
+  saw("enrollment", enrollmentConfigurations.map((p) => p.id));
+
   return {
-    scannedAt: new Date().toISOString(),
+    scannedAt,
     flow,
     tenant,
     tenantName,
@@ -107,6 +136,8 @@ export async function buildReport(token: string, flow: string, tenant: string, b
     enrollmentConfigurations,
     ...(baselineDefinitions ? { baselineDefinitions } : {}),
     groups,
+    policies: seen,
+    ...(unreadable.length ? { unreadable: unreadable.sort() } : {}),
   };
 }
 
