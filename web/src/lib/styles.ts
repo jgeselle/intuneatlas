@@ -4,7 +4,7 @@ type Severity = NonNullable<SettingRecommendation["severity"]>;
 
 const STATE_STYLE: Record<SettingIndexState, string> = {
   Conflict: "bg-red-50 text-red-700 ring-red-200",
-  "Below baseline": "bg-amber-50 text-amber-800 ring-amber-200",
+  "Differs from baseline": "bg-amber-50 text-amber-800 ring-amber-200",
   "Not assigned": "bg-stone-100 text-stone-500 ring-stone-200",
   "Meets baseline": "bg-teal-50 text-teal-700 ring-teal-200",
   // The quiet one: nothing has an opinion on this setting.

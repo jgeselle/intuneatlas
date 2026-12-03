@@ -80,7 +80,7 @@ test("applyBaselinesToReport: judges a raw report, leaving raw tenant facts unto
   const result = applyBaselinesToReport(raw, [tamperRule, bitlockerRule]);
 
   const tamper = result.settings.find((e) => e.key === "tamper::windows10")!;
-  assert.equal(tamper.state, "Below baseline");
+  assert.equal(tamper.state, "Differs from baseline");
   assert.equal(tamper.recs.length, 1);
   assert.equal(result.belowBaselineCount, 1);
 
@@ -105,7 +105,7 @@ test("applyBaselinesToReport: re-evaluating an already-evaluated report doesn't 
   const once = applyBaselinesToReport(makeRawReport([tamperEntry]), [tamperRule, bitlockerRule]);
   const twice = applyBaselinesToReport(once, [tamperRule, bitlockerRule]);
   assert.equal(twice.settings.filter((e) => e.state === "Missing").length, 1);
-  assert.equal(twice.settings.filter((e) => e.state === "Below baseline").length, 1);
+  assert.equal(twice.settings.filter((e) => e.state === "Differs from baseline").length, 1);
   assert.equal(twice.settings.length, once.settings.length);
 });
 

@@ -16,6 +16,9 @@ import { buildSettingIndex } from "./index.js";
 import { fetchTenantDisplayName } from "./organization.js";
 import type { PolicyKind } from "./visibility.js";
 
+/** A tenant known by its id — a report read from a file may name it by a domain instead. */
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface ScanReport {
   scannedAt: string;
   flow: string;
@@ -156,7 +159,7 @@ export async function buildReport(token: string, flow: string, tenant: string, b
  * names) — maps legacy names forward and strips any synthetic "Missing" entries from a
  * prior run first. Those have no real value to re-derive anything from
  * (values: []), so feeding one back into applyBaselines would score it
- * against an empty string and misclassify it as "Below baseline" instead
+ * against an empty string and misclassify it as "Differs from baseline" instead
  * of leaving coverage gaps for findUncoveredEntries below to recompute
  * fresh.
  *
@@ -178,7 +181,7 @@ export function applyBaselinesToReport(report: ScanReport, baselineRules: Baseli
     schemas: { ...compliance.schemas, ...report.baselineDefinitions?.schemas },
     info: { ...compliance.info, ...report.baselineDefinitions?.info },
   };
-  const evaluated = applyBaselines(rawSettings, activeRules, definitions, { oneAudience: Boolean(report.scopedToGroup), ...(report.groups ? { groups: report.groups } : {}) });
+  const evaluated = applyBaselines(rawSettings, activeRules, definitions, { oneAudience: Boolean(report.scopedToGroup), ...(report.groups ? { groups: report.groups } : {}), ...(GUID.test(report.tenant) ? { tenantId: report.tenant } : {}) });
   // Synthetic "Missing" entries for baseline rules with no matching
   // setting anywhere in the tenant — appended for display only, after
   // belowBaselineCount is computed from the real scanned entries, so that
@@ -191,7 +194,7 @@ export function applyBaselinesToReport(report: ScanReport, baselineRules: Baseli
 
   return {
     ...report,
-    belowBaselineCount: evaluated.filter((e) => e.state === "Below baseline").length,
+    belowBaselineCount: evaluated.filter((e) => e.state === "Differs from baseline").length,
     settings: settingsWithGaps,
   };
 }

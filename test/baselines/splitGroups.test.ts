@@ -55,9 +55,9 @@ test("each policy is judged by the group its devices end up with: its own sub-se
 
   // The PIN the baseline asks for is a different one: below it, whichever policy is looked at.
   const [shortPin] = applyBaselines([entry(source("device", devicePolicy), source("oib", oibPolicy(8)))], [rule]);
-  assert.equal(shortPin.state, "Below baseline");
+  assert.equal(shortPin.state, "Differs from baseline");
 
   // Policies for groups that never meet: each group gets only its own, and the device policy's falls short.
   const [apart] = applyBaselines([entry(source("device", devicePolicy, to("kiosks")), source("oib", oibPolicy(6), to("laptops")))], [rule]);
-  assert.equal(apart.state, "Below baseline");
+  assert.equal(apart.state, "Differs from baseline");
 });

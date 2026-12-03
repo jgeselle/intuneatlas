@@ -30,7 +30,7 @@ export async function runScan(options: ScanOptions): Promise<void> {
   if (options.out) {
     await writeFile(options.out, json, "utf8");
     console.error(
-      `Wrote ${report.settingCount} settings (${report.conflictCount} conflicts, ${report.belowBaselineCount} below baseline) from ${report.policyCount} configuration policies, ` +
+      `Wrote ${report.settingCount} settings (${report.conflictCount} conflicts, ${report.belowBaselineCount} differing from baseline) from ${report.policyCount} configuration policies, ` +
         `${report.legacyPolicyCount} legacy device configuration profiles, ${report.compliancePolicies.length} compliance policies, and ` +
         `${report.enrollmentConfigurations.length} enrollment configs to ${options.out}`,
     );

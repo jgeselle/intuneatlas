@@ -17,7 +17,7 @@ export interface BaselineDefinitions {
  *
  * - no rule matches              -> "Not checked"
  * - every baseline with a rule is met -> "Meets baseline"
- * - any baseline is not met      -> "Below baseline", with a recommendation
+ * - any baseline is not met      -> "Differs from baseline", with a recommendation
  *   per baseline that isn't (a setting can have several, from different
  *   baselines that may even disagree with each other)
  *
@@ -54,7 +54,7 @@ export function applyBaselines(
   entries: SettingIndexEntry[],
   rules: BaselineRule[],
   definitions?: BaselineDefinitions,
-  options: { oneAudience?: boolean; groups?: GroupDirectory } = {},
+  options: { oneAudience?: boolean; groups?: GroupDirectory; tenantId?: string } = {},
 ): SettingIndexEntry[] {
   const byDefinition = groupBy(rules, (rule) => rule.definitionId);
 
@@ -67,7 +67,7 @@ export function applyBaselines(
     const unjudged = entry.state === "Conflict" || entry.state === "Not assigned";
 
     if (unjudged) {
-      return { ...entry, checks: perPack.map((alternatives) => toCheck(alternatives, alternatives[0], null, [], schemas)) };
+      return { ...entry, checks: perPack.map((alternatives) => toCheck(alternatives, alternatives[0], null, [], schemas, options.tenantId)) };
     }
     if (matching.length === 0) return { ...entry, state: "Not checked" as const, recs: [], checks: [] };
 
@@ -89,7 +89,7 @@ export function applyBaselines(
 
     const judged = perPack.map((alternatives) => {
       const outcomes = alternatives.map((rule) => {
-        const expected = hydrateNode(rule.expected, schemas);
+        const expected = forTenant(hydrateNode(rule.expected, schemas), options.tenantId);
         const perSource = assigned.map((source) => ({ source, differences: compareValues(expected, received(source), rule.compare) }));
         const met = perSource.filter((s) => s.differences.length === 0);
         // A compliance policy asking for less doesn't count against the baseline where another, for the same devices, meets it.
@@ -103,19 +103,19 @@ export function applyBaselines(
       return { alternatives, ...best };
     });
 
-    const checks = judged.map(({ alternatives, rule, differences }) => toCheck(alternatives, rule, differences.length === 0, differences, schemas));
+    const checks = judged.map(({ alternatives, rule, differences }) => toCheck(alternatives, rule, differences.length === 0, differences, schemas, options.tenantId));
     const recs = judged
       .filter(({ differences }) => differences.length > 0)
       .map(({ rule }) => ({
         ruleId: rule.id,
         current,
-        recommended: renderNode(hydrateNode(rule.expected, schemas)),
+        recommended: renderNode(forTenant(hydrateNode(rule.expected, schemas), options.tenantId)),
         source: rule.source,
         ...(rule.severity ? { severity: rule.severity } : {}),
         ...(rule.rationale ? { why: rule.rationale } : {}),
       }));
 
-    return { ...entry, state: recs.length === 0 ? ("Meets baseline" as const) : ("Below baseline" as const), recs, checks };
+    return { ...entry, state: recs.length === 0 ? ("Meets baseline" as const) : ("Differs from baseline" as const), recs, checks };
   });
 }
 
@@ -125,10 +125,11 @@ function toCheck(
   passed: boolean | null,
   differences: Difference[],
   schemas: Record<string, SettingSchema>,
+  tenantId?: string,
 ): BaselineCheck {
-  const expectedNode = hydrateNode(rule.expected, schemas);
+  const expectedNode = forTenant(hydrateNode(rule.expected, schemas), tenantId);
   const expected = renderNode(expectedNode);
-  const others = Array.from(new Set(alternatives.map((a) => renderNode(hydrateNode(a.expected, schemas))))).filter((text) => text !== expected);
+  const others = Array.from(new Set(alternatives.map((a) => renderNode(forTenant(hydrateNode(a.expected, schemas), tenantId))))).filter((text) => text !== expected);
   return {
     ruleId: rule.id,
     source: rule.source,
@@ -251,4 +252,29 @@ export function combine(a: SettingValueNode, b: SettingValueNode): SettingValueN
     return merged.length ? { ...a, children: merged } : a;
   }
   return a;
+}
+
+/**
+ * A baseline meant for any tenant writes `%OrganizationId%` where the
+ * tenant's id goes (OneDrive's tenant lists, say) — the tenant's own is
+ * expected there. Other `%…%` are Windows' environment variables, written
+ * into policies as they are, and stay.
+ */
+export function forTenant(node: SettingValueNode, tenantId: string | undefined): SettingValueNode {
+  if (!tenantId) return node;
+  const fill = <T,>(value: T): T => (typeof value === "string" ? (value.replace(/%OrganizationId%/gi, tenantId) as T) : value);
+  switch (node.kind) {
+    case "simple":
+      return { ...node, value: fill(node.value) };
+    case "simpleCollection":
+      return { ...node, items: node.items.map(fill) };
+    case "choice":
+      return node.children ? { ...node, children: node.children.map((child) => forTenant(child, tenantId)) } : node;
+    case "group":
+      return { ...node, children: node.children.map((child) => forTenant(child, tenantId)) };
+    case "groupCollection":
+      return { ...node, groups: node.groups.map((group) => group.map((child) => forTenant(child, tenantId))) };
+    default:
+      return node;
+  }
 }

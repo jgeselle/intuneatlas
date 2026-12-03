@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { MagnifyingGlass, DownloadSimple, ChatCircle, ListChecks, Faders, TrendDown, ArrowsInLineHorizontal, LinkBreak, CircleDashed } from "@phosphor-icons/react";
+import { MagnifyingGlass, DownloadSimple, ChatCircle, ListChecks, Faders, NotEquals, ArrowsInLineHorizontal, LinkBreak, CircleDashed } from "@phosphor-icons/react";
 import { Chip, PageSubtitle, Stat, Empty } from "../components/bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
 import { platformLabel } from "../lib/format.js";
@@ -59,7 +59,7 @@ function SettingsView({
     return counts;
   }, [changes]);
   const platforms = ["All", ...Array.from(new Set(entries.map((e) => e.platform)))];
-  const states = ["All", "Below baseline", "Conflict", "Missing", "Not assigned", "Meets baseline", "Not checked"].filter((s) => conflicts || s !== "Conflict");
+  const states = ["All", "Differs from baseline", "Conflict", "Missing", "Not assigned", "Meets baseline", "Not checked"].filter((s) => conflicts || s !== "Conflict");
 
   // Search and platform narrow the list and the state buttons' counts alike; the stats above stay the whole picture.
   const matching = entries.filter(
@@ -120,7 +120,7 @@ function SettingsView({
 
         <div className={"grid grid-cols-2 gap-3 " + (conflicts ? "sm:grid-cols-3 lg:grid-cols-5" : "lg:grid-cols-4")}>
           <Stat label="Managed" value={managedCount} icon={Faders} />
-          <Stat label="Below baseline" value={count("Below baseline")} icon={TrendDown} />
+          <Stat label="Differs from baseline" value={count("Differs from baseline")} icon={NotEquals} />
           {conflicts && <Stat label="Conflicting" value={count("Conflict")} icon={ArrowsInLineHorizontal} />}
           <Stat label="Not assigned" value={count("Not assigned")} icon={LinkBreak} />
           <Stat label="Missing" value={count("Missing")} icon={CircleDashed} />

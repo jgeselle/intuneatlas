@@ -112,8 +112,8 @@ test("scopeToGroup: baselines applied afterwards judge the group's own value, an
 
   const state = (r: ScanReport, def: string) => applyBaselinesToReport(r, rules).settings.find((e) => e.definitionId === def)!.state;
   assert.equal(state(scopeToGroup(RINGS, "pilot"), "defer"), "Meets baseline", "pilot defers 0 days");
-  assert.equal(state(scopeToGroup(RINGS, "prod"), "defer"), "Below baseline", "production defers 7");
-  assert.equal(state(RINGS, "defer"), "Below baseline", "tenant-wide: met only if every assigned value meets it");
+  assert.equal(state(scopeToGroup(RINGS, "prod"), "defer"), "Differs from baseline", "production defers 7");
+  assert.equal(state(RINGS, "defer"), "Differs from baseline", "tenant-wide: met only if every assigned value meets it");
   assert.equal(state(scopeToGroup(RINGS, "kiosks"), "kioskmode"), "Meets baseline");
   assert.equal(state(scopeToGroup(RINGS, "pilot"), "kioskmode"), "Missing", "nothing aimed at pilot sets it");
   // ...and it keeps its real name and path: the tenant knows the setting, just not for this group.

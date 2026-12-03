@@ -92,7 +92,7 @@ withAuthOptions(program.command("scan"))
 
 program
   .command("check")
-  .description("Check the last scan — or one group in it — against a baseline. Exits 1 if anything is below baseline, in conflict or missing.")
+  .description("Check the last scan — or one group in it — against a baseline. Exits 1 if anything differs from baseline, is in conflict or is missing.")
   .option("--group <name-or-id>", "Check only what reaches this group: policies assigned to it, to a group containing it, or to everyone. Without it, the whole tenant.")
   .option(
     "--baseline <folder-or-url>",
@@ -130,7 +130,7 @@ program
   .command("search [words...]")
   .description("Search the last scan: settings by name, path, category, policy or value — with who sets them, for whom, and to what.")
   .option("--group <name-or-id>", "Only what reaches this group")
-  .option("--state <state>", "Only settings in this state: Conflict, Below baseline, Missing, Not assigned, Meets baseline, or Not checked")
+  .option("--state <state>", "Only settings in this state: Conflict, Differs from baseline, Missing, Not assigned, Meets baseline, or Not checked")
   .option("--platform <platform>", "Only this platform, e.g. windows10, macOS, ios")
   .option("--baseline <folder-or-url>", "Judge states against this baseline instead of the ones added in the web UI")
   .option("--tenant <id-or-domain>", "Which tenant's scan to search, when scans of several are stored")

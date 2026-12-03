@@ -19,7 +19,7 @@ interface IndexBucket {
  * mechanic here has diverged from intuneatlas.jsx's original
  * buildSettingIndex (lines 616-669, keyed on `name::platform`) in the
  * one respect that matters most — this is no longer a straight port.
- * Baseline-derived states ("Below baseline" / "Staged" / "Dismissed")
+ * Baseline-derived states ("Differs from baseline" / "Staged" / "Dismissed")
  * don't exist yet — that's phase 3.
  *
  * Keyed on settingDefinitionId, not cspPath or name: a display name

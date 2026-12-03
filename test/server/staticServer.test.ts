@@ -187,14 +187,14 @@ test("baselineVerdicts: real settings are reduced to their verdict, Missing entr
     baselineReleases: { a: [{ pack: "oib/v4", kind: "changed" }] },
     definitionChanges: { a: [{ kind: "optionAdded" }] },
     settings: [
-      { key: "a::w", name: "A", sources: [{ big: "payload" }], schemas: { a: {} }, state: "Below baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
+      { key: "a::w", name: "A", sources: [{ big: "payload" }], schemas: { a: {} }, state: "Differs from baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
       { key: "b::w", name: "B", sources: [], state: "Not checked", recs: [] },
       { key: "uncovered::c", name: "C", state: "Missing", recs: [{ ruleId: "m" }], checks: [] },
     ],
   };
   assert.deepEqual(baselineVerdicts(report), {
     verdicts: {
-      "a::w": { state: "Below baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
+      "a::w": { state: "Differs from baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
       "b::w": { state: "Not checked", recs: [], checks: [] },
     },
     missing: [report.settings[2]],

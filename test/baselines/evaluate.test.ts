@@ -63,7 +63,7 @@ test("applyBaselines: a setting no rule covers is Not checked, with an empty che
 
 test("applyBaselines: matches by definition id and reports the baseline's value with real labels, not ids", () => {
   const [result] = applyBaselines([entry()], [rule(1, { severity: "critical", rationale: "why", reference: "ref" })]);
-  assert.equal(result.state, "Below baseline");
+  assert.equal(result.state, "Differs from baseline");
   assert.deepEqual(result.recs, [
     { ruleId: "oib/v4::Defender::tamper::1", current: "Disabled", recommended: "Enabled", source: "OIB v4", severity: "critical", why: "why" },
   ]);
@@ -97,7 +97,7 @@ test("applyBaselines: one baseline setting the same thing in several policies ac
 
 test("applyBaselines: different baselines are judged separately and can disagree", () => {
   const [result] = applyBaselines([entry()], [rule(0), rule(1, { id: "cis", pack: "cis/l1", source: "CIS L1" })]);
-  assert.equal(result.state, "Below baseline");
+  assert.equal(result.state, "Differs from baseline");
   assert.deepEqual(result.checks!.map((c) => [c.source, c.passed]), [
     ["OIB v4", true],
     ["CIS L1", false],
@@ -125,7 +125,7 @@ test("applyBaselines: a setting without a definition id (a legacy profile's) is 
 
 test("applyBaselines: the verdict is recomputed from scratch — re-judging against different rules leaves nothing stale", () => {
   const [failing] = applyBaselines([entry()], [rule(1)]);
-  assert.equal(failing.state, "Below baseline");
+  assert.equal(failing.state, "Differs from baseline");
   const [unjudged] = applyBaselines([failing], []);
   assert.equal(unjudged.state, "Not checked");
   assert.deepEqual(unjudged.recs, []);
@@ -164,7 +164,7 @@ test("applyBaselines: a compound value is held sub-setting by sub-setting", () =
     },
   });
   const [result] = applyBaselines([e], [r]);
-  assert.equal(result.state, "Below baseline");
+  assert.equal(result.state, "Differs from baseline");
   assert.deepEqual(result.checks![0].differences, [{ path: ["Minimum PIN length"], expected: "6", actual: "4" }]);
   assert.equal(result.checks![0].expected, "Enabled\nMinimum PIN length: 6");
 });
@@ -204,7 +204,7 @@ test("findUncoveredEntries: several baselines expecting the same missing setting
 });
 
 test("findUncoveredEntries: an entry in ANY state counts as covered", () => {
-  for (const state of ["Conflict", "Not assigned", "Below baseline", "Meets baseline", "Not checked"] as const) {
+  for (const state of ["Conflict", "Not assigned", "Differs from baseline", "Meets baseline", "Not checked"] as const) {
     assert.deepEqual(findUncoveredEntries([entry({ state })], [rule(1)]), [], `state "${state}" should count as covered`);
   }
 });
@@ -226,7 +226,7 @@ test("applyBaselines: a relaxed comparison from the annotations is honoured and 
   assert.equal(lower.checks![0].compare, "atMost");
 
   const [higher] = applyBaselines([scanned(14)], [atMost7]);
-  assert.equal(higher.state, "Below baseline");
+  assert.equal(higher.state, "Differs from baseline");
   assert.deepEqual(higher.checks![0].differences, [{ path: [], expected: "7 or less", actual: "14" }]);
 });
 
@@ -237,4 +237,26 @@ test("findUncoveredEntries: a Missing entry carries only the definitions its own
   };
   const [missing] = findUncoveredEntries([], [lapsRule()], definitions);
   assert.deepEqual(Object.keys(missing.schemas!), ["laps"]);
+});
+
+test("applyBaselines: %OrganizationId% in a baseline is the tenant's own id; Windows' %SystemRoot% stays as written", () => {
+  const TENANT = "72ae02b4-50e5-45b2-884b-87b35ee5ffed";
+  const simple = (definitionId: string, value: string): SettingValueNode => ({ kind: "simple", definitionId, name: definitionId, value });
+  const setting = (definitionId: string, value: string): SettingIndexEntry =>
+    entry({ key: definitionId, definitionId, values: [value], sources: [{ policyId: "p1", policyName: "Policy 1", value, deployed: true, structured: simple(definitionId, value) }] });
+  const expects = (definitionId: string, value: string) => rule(1, { id: definitionId, definitionId, expected: simple(definitionId, value) });
+
+  const [kfm, log] = applyBaselines(
+    [setting("kfm", TENANT), setting("log", "%SystemRoot%\\System32\\logfiles\\firewall\\domainfw.log")],
+    [expects("kfm", "%OrganizationId%"), expects("log", "%SystemRoot%\\System32\\logfiles\\firewall\\domainfw.log")],
+    undefined,
+    { tenantId: TENANT },
+  );
+  assert.equal(kfm.state, "Meets baseline");
+  assert.equal(kfm.checks![0].expected, TENANT, "shown as the id it stands for");
+  assert.equal(log.state, "Meets baseline");
+
+  // Another tenant's id is no match, and without a tenant id the placeholder is held as written.
+  assert.equal(applyBaselines([setting("kfm", "another-tenant")], [expects("kfm", "%OrganizationId%")], undefined, { tenantId: TENANT })[0].state, "Differs from baseline");
+  assert.equal(applyBaselines([setting("kfm", TENANT)], [expects("kfm", "%OrganizationId%")])[0].state, "Differs from baseline");
 });

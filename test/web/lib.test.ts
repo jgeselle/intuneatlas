@@ -116,7 +116,7 @@ test("settingsCsv: the settings as shown, with what each baseline expects — an
   const csv = settingsCsv(
     [
       {
-        key: "k", name: "Wallpaper", category: "Personalization", platform: "windows10", cspPath: "./Device/Wallpaper", state: "Below baseline", conflict: false, recs: [],
+        key: "k", name: "Wallpaper", category: "Personalization", platform: "windows10", cspPath: "./Device/Wallpaper", state: "Differs from baseline", conflict: false, recs: [],
         values: ["=HYPERLINK(\"http://x\")", "-1"],
         sources: [{ policyId: "p1", policyName: "Device, PROD", value: "x", deployed: true }],
         checks: [{ ruleId: "r", source: "OIB Windows 4.0.1", pack: "oib", policyName: "P", expected: "Block", expectedNode: { kind: "unknown", definitionId: "d", name: "d" }, passed: false }],
@@ -127,6 +127,6 @@ test("settingsCsv: the settings as shown, with what each baseline expects — an
   assert.equal(
     csv,
     "name,category,platform,cspPath,state,values,policies,baseline,notes\r\n" +
-      `Wallpaper,Personalization,windows10,./Device/Wallpaper,Below baseline,"'=HYPERLINK(""http://x"") / -1","Device, PROD",OIB Windows 4.0.1: Block,"Ask ""Sam"""\r\n`,
+      `Wallpaper,Personalization,windows10,./Device/Wallpaper,Differs from baseline,"'=HYPERLINK(""http://x"") / -1","Device, PROD",OIB Windows 4.0.1: Block,"Ask ""Sam"""\r\n`,
   );
 });

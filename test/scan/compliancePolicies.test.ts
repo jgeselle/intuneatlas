@@ -118,7 +118,7 @@ test("compliance settings: judged against a baseline like any other setting — 
   const byId = Object.fromEntries(judged.settings.map((e) => [e.definitionId, e]));
 
   assert.equal(byId[BITLOCKER].state, "Meets baseline");
-  assert.equal(byId[LENGTH].state, "Below baseline"); // one of the two policies asks for only 8
+  assert.equal(byId[LENGTH].state, "Differs from baseline"); // one of the two policies asks for only 8
   assert.equal(byId[LENGTH].recs[0].recommended, "12");
 
   const g2 = applyBaselinesToReport(scopeToGroup(scanned, "g2"), [rule(LENGTH, { passwordMinimumLength: 12 }, "atLeast"), rule(BITLOCKER, { bitLockerEnabled: true })]);
@@ -136,19 +136,19 @@ test("compliance settings: add up — a policy that meets the baseline makes up 
 
   // Different groups: g1's devices are only asked for 8.
   const rings = report([compliancePolicy("a", [group("g1")], { passwordMinimumLength: 8 }), compliancePolicy("b", [group("g2")], { passwordMinimumLength: 14 })]);
-  assert.equal(stateOf(rings), "Below baseline");
+  assert.equal(stateOf(rings), "Differs from baseline");
 
   // Narrowed to a group that gets both (one via everyone, one directly), the stricter one holds.
   const layered = report([compliancePolicy("a", [{ kind: "allDevices" }], { passwordMinimumLength: 8 }), compliancePolicy("b", [group("g2")], { passwordMinimumLength: 14 })]);
-  assert.equal(stateOf(layered), "Below baseline"); // tenant-wide: devices outside g2 are only asked for 8
+  assert.equal(stateOf(layered), "Differs from baseline"); // tenant-wide: devices outside g2 are only asked for 8
   assert.equal(stateOf(scopeToGroup(layered, "g2")), "Meets baseline");
-  assert.equal(stateOf(scopeToGroup(layered, "g3")), "Below baseline");
+  assert.equal(stateOf(scopeToGroup(layered, "g3")), "Differs from baseline");
 
   // Configuration settings don't add up: every assigned value has to meet the baseline.
   const asConfiguration = (value: number) => ({ settingDefinitionId: "x", name: "x", cspPath: "", category: "C", value: String(value), structured: { kind: "simple" as const, definitionId: "x", name: "x", value }, schemas: { x: { definitionId: "x", name: "x", kind: "simple" as const, valueType: "integer" as const } } });
   const configuration = { ...report([]), settings: buildSettingIndex([{ id: "a", name: "a", platform: "windows10", assignments: [group("g1")], settings: [asConfiguration(8)] }, { id: "b", name: "b", platform: "windows10", assignments: [group("g2")], settings: [asConfiguration(14)] }]) };
   const xRule: BaselineRule = { id: "b::x", pack: "b/v1", source: "Baseline", policyName: "P", definitionId: "x", platform: "windows10", expected: { kind: "simple", definitionId: "x", name: "x", value: 12 }, compare: "atLeast" };
-  assert.equal(applyBaselinesToReport(configuration, [xRule]).settings[0].state, "Below baseline");
+  assert.equal(applyBaselinesToReport(configuration, [xRule]).settings[0].state, "Differs from baseline");
 });
 
 test("compliance settings: one a baseline expects and no policy has is Missing, already named — no Graph lookup needed", () => {
@@ -207,7 +207,7 @@ test("compliance settings: a baseline's actions for noncompliance are a floor �
 
   assert.equal(judge(["block", 0], ["notification", 24], ["retire", 720]).state, "Meets baseline");
   const late = judge(["block", 24], ["retire", 720]);
-  assert.equal(late.state, "Below baseline");
+  assert.equal(late.state, "Differs from baseline");
   assert.deepEqual(late.checks?.[0].differences, [{ path: ["Grace period hours"], expected: "0", actual: "24" }]);
 });
 
@@ -396,7 +396,7 @@ test("fetchCompliancePolicies: the tenant-wide compliance settings are settings 
     compare: "exact",
   };
   const judged = applyBaselinesToReport(scopeToGroup(scanned, "any-group"), [expectSecure]).settings.find((e) => e.definitionId === "compliance.tenant.secureByDefault");
-  assert.equal(judged?.state, "Below baseline");
+  assert.equal(judged?.state, "Differs from baseline");
   assert.equal(judged?.recs[0].recommended, "Not compliant");
 });
 

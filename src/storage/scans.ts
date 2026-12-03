@@ -171,7 +171,7 @@ export function getLatestScan(tenant?: string): ScanReport | undefined {
     legacyPolicyCount: scan.legacy_policy_count,
     settingCount: settings.length,
     conflictCount: settings.filter((s) => s.conflict).length,
-    belowBaselineCount: settings.filter((s) => s.state === "Below baseline").length,
+    belowBaselineCount: settings.filter((s) => s.state === "Differs from baseline").length,
     settings,
     compliancePolicies,
     enrollmentConfigurations,

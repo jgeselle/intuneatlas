@@ -280,7 +280,7 @@ function PackCard({ pack, active, counts, canManage, onToggle, onRename, onRemov
               {(
                 [
                 ["Meets", counts.meets, "text-teal-700"],
-                ["Below", counts.below, counts.below ? "text-amber-700" : "text-stone-700"],
+                ["Differs", counts.below, counts.below ? "text-amber-700" : "text-stone-700"],
                 ["Missing", counts.missing, counts.missing ? "text-purple-700" : "text-stone-700"],
                 ["Not judged", counts.unjudged, "text-stone-700"],
                 ] as Array<[string, number, string]>

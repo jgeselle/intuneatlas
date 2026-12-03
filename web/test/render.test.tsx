@@ -36,7 +36,7 @@ const settings: SettingIndexEntry[] = readdirSync(FIXTURES).flatMap((file) => {
 const entry: SettingIndexEntry = {
   ...settings[0],
   definitionId: "mode",
-  state: "Below baseline",
+  state: "Differs from baseline",
   schemas: {
     mode: { definitionId: "mode", name: "Mode", kind: "choice", options: [{ id: "mode_0", label: "Off" }, { id: "mode_1", label: "On", childIds: ["level"] }] },
     level: { definitionId: "level", name: "Level", kind: "simple", valueType: "integer", min: 1, max: 9 },
@@ -183,7 +183,7 @@ test("the changes page offers pushing and reviewing to anyone, and reverting som
 
 test("the setting panel shows the policies, the baseline, reminders, notes and baseline releases", () => {
   const html = drawer(as("admin"));
-  for (const text of ["Below baseline", "House baseline", "Use this value", "Stage to new policy", "Staged · ready", "Brand new policy", "Renew", "Kept on purpose", "Baseline releases", "Legacy Admin Approval Mode", "Catalog changes", "Option added", "Noticed"]) {
+  for (const text of ["Differs from baseline", "House baseline", "Use this value", "Stage to new policy", "Staged · ready", "Brand new policy", "Renew", "Kept on purpose", "Baseline releases", "Legacy Admin Approval Mode", "Catalog changes", "Option added", "Noticed"]) {
     assert.ok(html.includes(text), text);
   }
   // Nobody signed in (the UI under vite dev) reads all of it and is offered none of the actions.
@@ -211,7 +211,7 @@ test("the sync status names the kinds of policy the last scan couldn't read", ()
 });
 
 test("the state buttons count what the search and platform leave; the stats above count everything", () => {
-  const camera = { ...entry, key: "cam", name: "Allow Camera", category: "Camera", platform: "windows10", state: "Below baseline" as const };
+  const camera = { ...entry, key: "cam", name: "Allow Camera", category: "Camera", platform: "windows10", state: "Differs from baseline" as const };
   const list = [
     camera,
     { ...camera, key: "cam-mac", platform: "macOS", state: "Conflict" as const },
@@ -220,11 +220,11 @@ test("the state buttons count what the search and platform leave; the stats abov
   const chips = (query: string, platform: string) => {
     const html = renderToString(<SettingsView entries={list} query={query} setQuery={nothing} platform={platform} setPlatform={nothing} onOpen={nothing} />);
     // Each button's label, then its count.
-    return Object.fromEntries(["All", "Below baseline", "Conflict"].map((s) => [s, Number(html.match(new RegExp(`>${s}<span[^>]*>(\\d+)<`))?.[1])]));
+    return Object.fromEntries(["All", "Differs from baseline", "Conflict"].map((s) => [s, Number(html.match(new RegExp(`>${s}<span[^>]*>(\\d+)<`))?.[1])]));
   };
-  assert.deepEqual(chips("", "All"), { All: 3, "Below baseline": 1, Conflict: 2 });
-  assert.deepEqual(chips("camera", "All"), { All: 2, "Below baseline": 1, Conflict: 1 });
-  assert.deepEqual(chips("camera", "windows10"), { All: 1, "Below baseline": 1, Conflict: 0 });
+  assert.deepEqual(chips("", "All"), { All: 3, "Differs from baseline": 1, Conflict: 2 });
+  assert.deepEqual(chips("camera", "All"), { All: 2, "Differs from baseline": 1, Conflict: 1 });
+  assert.deepEqual(chips("camera", "windows10"), { All: 1, "Differs from baseline": 1, Conflict: 0 });
   const html = renderToString(<SettingsView entries={list} query="camera" setQuery={nothing} platform="windows10" setPlatform={nothing} onOpen={nothing} />);
   assert.match(html, /Conflicting<\/[^>]+>[^]*?>2</, "the Conflicting stat still counts both");
 });

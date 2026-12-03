@@ -39,7 +39,7 @@ export interface CheckOptions extends ResolveAuthOptions {
  * for whatever group, with no sign-in and nothing asked of the tenant.
  * `--scan` does both in one go, for a scheduled job.
  *
- * Returns whether anything was below baseline, in conflict or missing —
+ * Returns whether anything differed from baseline, was in conflict or missing —
  * the caller turns that into the exit code.
  */
 export async function runCheck(options: CheckOptions): Promise<{ failed: boolean }> {

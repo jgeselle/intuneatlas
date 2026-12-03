@@ -57,10 +57,10 @@ test("check: the same six states the web UI shows, for one group — and it fail
 
   // For the pilot ring: defer is 14 where the baseline says 7; "hours" is set twice, differently; "extra" and
   // "missing" aren't aimed at this group at all. Production's own settings don't come into it.
-  assert.deepEqual(result.counts, { "Below baseline": 1, Conflict: 1, Missing: 2, "Not assigned": 0, "Meets baseline": 0, "Not checked": 0 });
+  assert.deepEqual(result.counts, { "Differs from baseline": 1, Conflict: 1, Missing: 2, "Not assigned": 0, "Meets baseline": 0, "Not checked": 0 });
   assert.equal(result.failed, true);
   assert.deepEqual(result.settings.map((s) => [s.state, s.name]), [
-    ["Below baseline", "Setting defer"],
+    ["Differs from baseline", "Setting defer"],
     ["Conflict", "Setting hours"],
     // Within a state, in the UI's own order: by category, then name.
     ["Missing", "missing"],
@@ -78,9 +78,9 @@ test("check: without a group it is the whole tenant, and --all lists every setti
   const judged = applyBaselinesToReport(scan(), RULES);
   const attention = buildCheckResult(judged, { baselines });
   assert.equal(attention.group, undefined);
-  assert.deepEqual(attention.counts, { "Below baseline": 1, Conflict: 1, Missing: 1, "Not assigned": 1, "Meets baseline": 1, "Not checked": 0 });
-  assert.deepEqual(attention.settings.map((s) => s.state), ["Below baseline", "Conflict", "Missing"]);
-  assert.deepEqual(buildCheckResult(judged, { baselines, all: true }).settings.map((s) => s.state), ["Below baseline", "Conflict", "Missing", "Not assigned", "Meets baseline"]);
+  assert.deepEqual(attention.counts, { "Differs from baseline": 1, Conflict: 1, Missing: 1, "Not assigned": 1, "Meets baseline": 1, "Not checked": 0 });
+  assert.deepEqual(attention.settings.map((s) => s.state), ["Differs from baseline", "Conflict", "Missing"]);
+  assert.deepEqual(buildCheckResult(judged, { baselines, all: true }).settings.map((s) => s.state), ["Differs from baseline", "Conflict", "Missing", "Not assigned", "Meets baseline"]);
 });
 
 test("check: a group is given by name or id — and a wrong one is answered with the groups there are", () => {
@@ -109,14 +109,14 @@ test("check: as text for a terminal, and as rows for a spreadsheet", () => {
       `Scanned ${scannedLabel("2026-01-01T00:00:00.000Z")}`,
       "Baseline: OIB Windows — 3 settings in 1 policy",
       "",
-      "  Below baseline      1",
-      "  Conflict            1",
-      "  Missing             2",
-      "  Not assigned        0",
-      "  Meets baseline      0",
-      "  Not checked         0",
+      "  Differs from baseline      1",
+      "  Conflict                   1",
+      "  Missing                    2",
+      "  Not assigned               0",
+      "  Meets baseline             0",
+      "  Not checked                0",
       "",
-      "BELOW BASELINE",
+      "DIFFERS FROM BASELINE",
       "  Setting defer  (windows10 · Updates)",
       "    Pilot updates [Pilot ring]: 14",
       "    expected by OIB Windows: 7",
@@ -136,7 +136,7 @@ test("check: as text for a terminal, and as rows for a spreadsheet", () => {
   );
   assert.deepEqual(formatCsv(result).split("\n").slice(0, 3), [
     "state,name,platform,category,policies,values,baseline,expected",
-    "Below baseline,Setting defer,windows10,Updates,Pilot updates,14,OIB Windows,7",
+    "Differs from baseline,Setting defer,windows10,Updates,Pilot updates,14,OIB Windows,7",
     "Conflict,Setting hours,windows10,Updates,Pilot updates | Pilot overrides,8 | 9,,",
   ]);
 });
@@ -165,7 +165,7 @@ test("search: each match with its state, its path, and its policies; one row per
       `Scanned ${scannedLabel("2026-01-01T00:00:00.000Z")}`,
       '2 settings matching "d"',
       "",
-      "  Setting defer  (windows10 · Updates)  Below baseline",
+      "  Setting defer  (windows10 · Updates)  Differs from baseline",
       "    ./defer",
       "    Pilot updates [Pilot ring]: 14",
       "    Production updates [Production ring]: 7",
@@ -179,8 +179,8 @@ test("search: each match with its state, its path, and its policies; one row per
   );
   assert.deepEqual(searchCsv(settings).trim().split("\n"), [
     "state,name,platform,category,path,policy,assigned to,value,expected",
-    "Below baseline,Setting defer,windows10,Updates,./defer,Pilot updates,Pilot ring,14,OIB Windows: 7",
-    "Below baseline,Setting defer,windows10,Updates,./defer,Production updates,Production ring,7,OIB Windows: 7",
+    "Differs from baseline,Setting defer,windows10,Updates,./defer,Pilot updates,Pilot ring,14,OIB Windows: 7",
+    "Differs from baseline,Setting defer,windows10,Updates,./defer,Production updates,Production ring,7,OIB Windows: 7",
     "Not assigned,Setting draft,windows10,Updates,./draft,Draft,not assigned,1,",
   ]);
 });

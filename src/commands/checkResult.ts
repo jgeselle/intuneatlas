@@ -8,9 +8,9 @@ import type { AssignmentTarget, GroupDirectory, SettingIndexEntry, SettingIndexS
  * code — this file only arranges the outcome for a terminal, a file or a
  * pipeline.
  */
-export const STATES: SettingIndexState[] = ["Below baseline", "Conflict", "Missing", "Not assigned", "Meets baseline", "Not checked"];
+export const STATES: SettingIndexState[] = ["Differs from baseline", "Conflict", "Missing", "Not assigned", "Meets baseline", "Not checked"];
 /** The states that are something to do — what the UI's own worklist is made of, and what makes a check fail. */
-export const ATTENTION: SettingIndexState[] = ["Below baseline", "Conflict", "Missing"];
+export const ATTENTION: SettingIndexState[] = ["Differs from baseline", "Conflict", "Missing"];
 
 export interface CheckFinding {
   state: SettingIndexState;
@@ -32,7 +32,7 @@ export interface CheckResult {
   counts: Record<SettingIndexState, number>;
   /** Every setting, or only the ones needing attention — see `all`. */
   settings: CheckFinding[];
-  /** True when anything is below baseline, in conflict or missing. */
+  /** True when anything differs from baseline, is in conflict or is missing. */
   failed: boolean;
 }
 

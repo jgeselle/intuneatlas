@@ -26,7 +26,7 @@ function Overview({ settingIndex, compliancePolicies, enrollmentConfigurations, 
   // setting anywhere in the tenant, not something actually configured —
   // so they're excluded from what "Settings managed" claims to count.
   const managedCount = configuration.filter((e) => e.state !== "Missing").length;
-  const belowBaseline = configuration.filter((e) => e.state === "Below baseline").length;
+  const belowBaseline = configuration.filter((e) => e.state === "Differs from baseline").length;
   // One row per (setting, recommendation) — a setting can have several,
   // from different sources, so this can list the same setting more than
   // once if more than one baseline flags it.
@@ -67,10 +67,10 @@ function Overview({ settingIndex, compliancePolicies, enrollmentConfigurations, 
             <h2 className="text-sm font-semibold">Fix these first</h2>
             {belowBaseline > 0 && (
               <button
-                onClick={() => onGo("configuration", "Below baseline")}
+                onClick={() => onGo("configuration", "Differs from baseline")}
                 className="rounded text-xs font-medium text-teal-600 hover:text-teal-700 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-500"
               >
-                {belowBaseline} below baseline
+                {belowBaseline} {belowBaseline === 1 ? "differs" : "differ"} from baseline
               </button>
             )}
           </div>
