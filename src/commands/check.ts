@@ -47,7 +47,9 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
   // Everything that isn't the result goes to stderr, so the result can be piped.
   const say = (message: string) => console.error(message);
 
-  const baseline = await resolveBaseline(options.baseline, say);
+  // Whose scan, and whose baselines: the tenant asked for, or the one scanned last.
+  const tenant = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID ?? getLatestScan()?.tenant;
+  const baseline = await resolveBaseline(options.baseline, say, tenant);
   try {
     const rules = baseline.rules;
     if (rules.length === 0) {
@@ -68,7 +70,7 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
       raw = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(rules)));
       recordScan(raw);
     } else {
-      const stored = getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
+      const stored = tenant ? getLatestScan(tenant) : undefined;
       if (!stored) throw new Error("There is no scan to check yet. Run `intuneatlas scan` first, or pass --scan to scan now.");
       raw = stored;
     }
@@ -101,10 +103,10 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
 /**
  * The baseline a command was pointed at: a folder on this machine or a
  * URL to one, each as one baseline — or, with nothing given, the
- * baselines added in the web UI. A download lives in a temporary folder
+ * baselines added in the web UI for the tenant. A download lives in a temporary folder
  * until `dispose`.
  */
-export async function resolveBaseline(given: string | undefined, say: (message: string) => void): Promise<{ rules: BaselineRule[]; dispose: () => Promise<void> }> {
+export async function resolveBaseline(given: string | undefined, say: (message: string) => void, tenant: string | undefined): Promise<{ rules: BaselineRule[]; dispose: () => Promise<void> }> {
   if (given && /^https?:\/\//i.test(given)) {
     const downloaded = await mkdtemp(join(tmpdir(), "intuneatlas-baseline-"));
     const dispose = () => rm(downloaded, { recursive: true, force: true });
@@ -122,5 +124,6 @@ export async function resolveBaseline(given: string | undefined, say: (message: 
     if (!existsSync(folder)) throw new Error(`There is no folder at ${folder}.`);
     return { rules: await loadBaselinePack(folder, basename(folder)), dispose: async () => {} };
   }
-  return { rules: await loadBaselines(baselineDirs()), dispose: async () => {} };
+  // Nothing given: the baselines added in the web UI for this tenant.
+  return { rules: tenant ? await loadBaselines(baselineDirs(tenant)) : [], dispose: async () => {} };
 }

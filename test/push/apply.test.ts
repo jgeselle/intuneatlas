@@ -68,6 +68,7 @@ function reportWith(value: number): { settings: SettingIndexEntry[] } {
 test("applyPush: writes the change, records who and why in the setting's history, closes the staged change, and brings the report up to date", async (t) => {
   const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 8 });
   const staged = stageChange(
+    "contoso",
     { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "r", from: "8", to: "14", toStructured: lengthNode(14), reason: "Baseline asks for 14." },
     "oid-sam",
     "Sam Okafor",
@@ -77,12 +78,12 @@ test("applyPush: writes the change, records who and why in the setting's history
   await assert.rejects(applyPush(staged.id, "write-token", admin, reportWith(8), "contoso"), PushRefused);
   assert.deepEqual(writes, []);
 
-  updateReviewer(staged.id, "Alex Meyer");
+  updateReviewer("contoso", staged.id, "Alex Meyer");
   const result = await applyPush(staged.id, "write-token", admin, reportWith(8), "contoso");
 
   assert.deepEqual(writes, [{ method: "PATCH", path: "/deviceManagement/deviceCompliancePolicies/c1", body: { "@odata.type": WINDOWS, passwordMinimumLength: 14 } }]);
   assert.deepEqual([result.closed.map((c) => c.id), result.policyName, result.created], [[staged.id], "Windows compliance", false]);
-  assert.deepEqual(getAllChanges(), {});
+  assert.deepEqual(getAllChanges("contoso"), {});
 
   const [entry] = getSettingHistory("contoso", `${LEN}::windows10`);
   assert.deepEqual(
@@ -97,27 +98,29 @@ test("applyPush: writes the change, records who and why in the setting's history
 test("applyPush: when the tenant refuses or the value has moved on, the change stays staged and nothing is recorded", async (t) => {
   const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 10 });
   const staged = stageChange(
+    "contoso",
     { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "r", from: "14", to: "16", toStructured: lengthNode(16), reason: "More." },
     "oid-sam",
     "Sam Okafor",
   );
-  updateReviewer(staged.id, "Alex Meyer");
+  updateReviewer("contoso", staged.id, "Alex Meyer");
   const historyBefore = getSettingHistory("contoso", `${LEN}::windows10`).length;
 
   await assert.rejects(applyPush(staged.id, "write-token", admin, reportWith(14), "contoso"), (err: Error) => err instanceof PushRefused && /it is now "10"/.test(err.message));
 
   assert.deepEqual(writes, []);
-  assert.equal(Object.keys(getAllChanges()).length, 1);
+  assert.equal(Object.keys(getAllChanges("contoso")).length, 1);
   assert.equal(getSettingHistory("contoso", `${LEN}::windows10`).length, historyBefore);
 });
 
 test("applyPush: a new policy is created from every setting staged under its name — none of them is pushed alone", async (t) => {
-  for (const change of Object.values(getAllChanges())) (await import("../../src/storage/changes.js")).revertChange(change.id);
+  for (const change of Object.values(getAllChanges("contoso"))) (await import("../../src/storage/changes.js")).revertChange("contoso", change.id);
   const writes = fakeTenant(t, {});
   const stageNew = (property: string, value: unknown) => {
     const [setting] = complianceSettingsOf({ "@odata.type": WINDOWS, [property]: value });
     // Staged from Missing settings: their key says so, and there is no policy yet.
     return stageChange(
+      "contoso",
       { targetKey: `uncovered::${setting.settingDefinitionId}::windows10::new::x`, targetName: setting.name, settingKey: `uncovered::${setting.settingDefinitionId}::windows10`, policyName: "Baseline – Compliance", targetKind: "new", ruleId: "r", from: "Not configured", to: setting.value, toStructured: setting.structured, reason: "Baseline." },
       "oid-sam",
       "Sam Okafor",
@@ -125,19 +128,19 @@ test("applyPush: a new policy is created from every setting staged under its nam
   };
   const bitLocker = stageNew("bitLockerEnabled", true);
   const tpm = stageNew("tpmRequired", true);
-  updateReviewer(bitLocker.id, "Alex Meyer");
+  updateReviewer("contoso", bitLocker.id, "Alex Meyer");
 
   // One of the two isn't reviewed yet: the policy isn't created with half its settings.
   await assert.rejects(applyPush(bitLocker.id, "write-token", admin, { settings: [] }, "contoso"), (err: Error) => err instanceof PushRefused && /1 of them still needs/.test(err.message));
   assert.equal(writes.length, 0);
 
-  updateReviewer(tpm.id, "Alex Meyer");
+  updateReviewer("contoso", tpm.id, "Alex Meyer");
   const result = await applyPush(tpm.id, "write-token", admin, { settings: [] }, "contoso");
 
   assert.equal(writes.length, 1);
   assert.deepEqual([writes[0].method, writes[0].path, writes[0].body.displayName, writes[0].body.bitLockerEnabled, writes[0].body.tpmRequired], ["POST", "/deviceManagement/deviceCompliancePolicies", "Baseline – Compliance", true, true]);
   assert.deepEqual([result.created, result.closed.length, result.report], [true, 2, undefined]);
-  assert.deepEqual(getAllChanges(), {});
+  assert.deepEqual(getAllChanges("contoso"), {});
   // Recorded under the key the setting will have once a scan finds it in the new policy, with the id Intune gave that policy.
   const [entry] = getSettingHistory("contoso", "compliance.windows10.tpmRequired::windows10");
   assert.deepEqual([entry.kind, entry.policyId, entry.policyName, entry.from, entry.to], ["pushed", "created-id", "Baseline – Compliance", undefined, "Require"]);
@@ -146,11 +149,12 @@ test("applyPush: a new policy is created from every setting staged under its nam
 test("applyPush: a staged removal takes the setting out, records it as now not configured, and drops it from the report", async (t) => {
   const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 14 });
   const staged = stageChange(
+    "contoso",
     { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "manual", from: "14", to: "Not configured", toStructured: { kind: "removed", definitionId: LEN, name: "Minimum password length" }, reason: "Covered by the new baseline policy." },
     "oid-sam",
     "Sam Okafor",
   );
-  updateReviewer(staged.id, "Alex Meyer");
+  updateReviewer("contoso", staged.id, "Alex Meyer");
 
   const result = await applyPush(staged.id, "write-token", admin, reportWith(14), "contoso");
 

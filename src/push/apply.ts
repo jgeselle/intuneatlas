@@ -35,7 +35,7 @@ export async function applyPush(
   report: unknown,
   tenant: string,
 ): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: unknown }> {
-  const change = getChangeById(id);
+  const change = getChangeById(tenant, id);
   if (!change) throw new PushRefused("This change is no longer staged.");
   const current = report as PushableReport | null;
 
@@ -47,7 +47,7 @@ export async function applyPush(
     return { closed: [change], policyName: change.policyName, created: false, ...(current ? { report: withPushedValue(current, change, remove ? undefined : item.node) } : {}) };
   }
 
-  const together = Object.values(getAllChanges()).filter((other) => other.targetKind === "new" && other.policyName === change.policyName);
+  const together = Object.values(getAllChanges(tenant)).filter((other) => other.targetKind === "new" && other.policyName === change.policyName);
   const notReady = together.filter((other) => !other.ready);
   if (notReady.length > 0) {
     throw new PushRefused(
@@ -99,7 +99,7 @@ function close(change: StagedChange, policyId: string, viewer: ViewerIdentity, t
     reviewedBy: change.reviewedBy,
     reason: change.reason,
   });
-  revertChange(change.id);
+  revertChange(tenant, change.id);
 }
 
 /** The report with the policy's value as it now is in the tenant — or, `node` undefined, without that policy setting it at all. */

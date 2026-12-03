@@ -5,10 +5,11 @@ policies exported from Intune** — the JSON exactly as exported, nothing
 converted.
 
 Nothing ships in this folder. It is replaced on every update, so put your own
-baselines in your user folder instead:
+baselines in your user folder instead. Each tenant has its own, named by the
+tenant id or domain IntuneAtlas was started with (`--tenant`), lower-cased:
 
-- Windows: `%USERPROFILE%\.intuneatlas\baselines`
-- Linux/macOS: `~/.intuneatlas/baselines`
+- Windows: `%USERPROFILE%\.intuneatlas\tenants\<tenant>\baselines`
+- Linux/macOS: `~/.intuneatlas/tenants/<tenant>/baselines`
 
 ## Layout
 

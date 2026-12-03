@@ -41,7 +41,8 @@ export async function runSearch(options: SearchOptions): Promise<void> {
   const raw = getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
   if (!raw) throw new Error("There is no scan to search yet. Run `intuneatlas scan` first.");
 
-  const baseline = await resolveBaseline(options.baseline, say);
+  // The baselines of the tenant this scan is of.
+  const baseline = await resolveBaseline(options.baseline, say, raw.tenant);
   try {
     const group = options.group ? resolveGroup(raw, options.group) : undefined;
     // Judged the way the web UI does, so a setting's state here is its state there.

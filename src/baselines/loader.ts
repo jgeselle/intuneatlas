@@ -16,18 +16,12 @@ export function bundledBaselinesDir(): string {
   return resolveAppPath("baselines", import.meta.url);
 }
 
-/**
- * The user's own baselines. Lives with the rest of the tool's local state
- * rather than in the install directory, which both installers delete and
- * recreate on every update.
- */
-export function userBaselinesDir(): string {
-  return join(homedir(), ".intuneatlas", "baselines");
-}
+export { sharedBaselinesDir, tenantFolder, userBaselinesDir } from "./dirs.js";
+import { userBaselinesDir } from "./dirs.js";
 
-/** Where baselines are read from: one explicit directory if given (`--baseline`), otherwise the bundled and the user's. */
-export function baselineDirs(explicit?: string): string[] {
-  return explicit ? [explicit] : [bundledBaselinesDir(), userBaselinesDir()];
+/** Where baselines are read from: one explicit directory if given (`--baseline`), otherwise the bundled and the tenant's own. */
+export function baselineDirs(tenant: string, explicit?: string): string[] {
+  return explicit ? [explicit] : [bundledBaselinesDir(), userBaselinesDir(tenant)];
 }
 
 export const ANNOTATIONS_FILE = "baseline.yml";

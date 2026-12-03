@@ -29,7 +29,8 @@ export async function runExport(options: ExportOptions): Promise<void> {
     throw new Error(`Unknown --kind "${kind}" — expected settings, compliance, or enrollment.`);
   }
 
-  const notes = getAllNotes();
+  // The notes of the tenant this report is of.
+  const notes = getAllNotes(report.tenant);
   const rows = kind === "settings" ? settingsRows(report, notes) : policyRows(report, kind, notes);
   const csv = toCsv(rows);
 

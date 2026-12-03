@@ -17,23 +17,24 @@ after(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+const T = "contoso";
 const stage = (key: string, reason?: string) =>
-  stageChange({ targetKey: key, targetName: "Allow Camera", settingKey: "cam::windows10", policyId: "p1", policyName: "P1", ruleId: "manual", from: "Block", to: "Allow", ...(reason !== undefined ? { reason } : {}) }, "oid", "Alex");
+  stageChange(T, { targetKey: key, targetName: "Allow Camera", settingKey: "cam::windows10", policyId: "p1", policyName: "P1", ruleId: "manual", from: "Block", to: "Allow", ...(reason !== undefined ? { reason } : {}) }, "oid", "Alex");
 
 test("review: nothing is marked reviewed before it has a reason", () => {
   const change = stage("cam::windows10::p1");
-  assert.throws(() => updateReviewer(change.id, "Sam"), (err: Error) => err.name === "ChangeRefused" && /Add a reason/.test(err.message));
-  assert.equal(getChangeById(change.id)!.reviewedBy, "");
+  assert.throws(() => updateReviewer(T, change.id, "Sam"), (err: Error) => err.name === "ChangeRefused" && /Add a reason/.test(err.message));
+  assert.equal(getChangeById(T, change.id)!.reviewedBy, "");
 
-  updateReason(change.id, "Kiosks need the camera");
-  assert.equal(updateReviewer(change.id, "Sam").ready, true);
+  updateReason(T, change.id, "Kiosks need the camera");
+  assert.equal(updateReviewer(T, change.id, "Sam").ready, true);
   // Taking a review back needs no reason.
-  assert.equal(updateReviewer(change.id, "").reviewedBy, "");
+  assert.equal(updateReviewer(T, change.id, "").reviewedBy, "");
 });
 
 test("review: clearing the reason takes the review with it", () => {
   const change = stage("cam::windows10::p2", "Because");
-  updateReviewer(change.id, "Sam");
-  const cleared = updateReason(change.id, "  ");
+  updateReviewer(T, change.id, "Sam");
+  const cleared = updateReason(T, change.id, "  ");
   assert.deepEqual([cleared.reviewedBy, cleared.ready], ["", false]);
 });

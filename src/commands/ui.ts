@@ -92,15 +92,15 @@ export async function runUi(options: UiOptions): Promise<void> {
     // Raw — never pre-evaluated. Judging it for the specific viewer loading
     // the page happens in onEvaluateForViewer below, every time, so it's
     // never stale relative to whatever that viewer's own selection is.
-    report: staticReport ? enrichReport(staticReport) : null,
+    report: staticReport ? enrichReport(staticReport, tenantId) : null,
     ...(options.version ? { version: options.version } : {}),
     host,
     ...(redirectUri ? { redirectUri } : {}),
     // 7878 unless told otherwise — for a platform that dictates the port its containers listen on.
     ...(Number(process.env.INTUNEATLAS_PORT) > 0 ? { startPort: Number(process.env.INTUNEATLAS_PORT) } : {}),
     session,
-    onScanRequest: async (graphToken) => enrichReport(await runViewerTriggeredScan(tenantId, graphToken, baselinePath)),
-    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report as RawEnrichedReport, viewer, baselinePath),
+    onScanRequest: async (graphToken) => enrichReport(await runViewerTriggeredScan(tenantId, graphToken, baselinePath), tenantId),
+    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report as RawEnrichedReport, viewer, tenantId, baselinePath),
     onScopeReport: (report, groupId) => scopeToGroup(report as RawEnrichedReport, groupId),
     onHistoryRequest: (settingKey) => getSettingHistory(tenantId, settingKey),
     onRecentHistory: (query) => ({ events: getRecentHistory(tenantId, query), counts: countRecentHistory(tenantId, query) }),
@@ -109,43 +109,44 @@ export async function runUi(options: UiOptions): Promise<void> {
       ? {}
       : {
           baselines: {
-            add: (input) => addPack(userBaselinesDir(), input),
-            rename: (pack, name) => renamePack(userBaselinesDir(), pack, name),
-            remove: (pack) => removePack(userBaselinesDir(), pack),
+            add: (input) => addPack(userBaselinesDir(tenantId), input),
+            rename: (pack, name) => renamePack(userBaselinesDir(tenantId), pack, name),
+            remove: (pack) => removePack(userBaselinesDir(tenantId), pack),
           },
         }),
     onSetBaselineSelection: (viewerId, packs) => {
       if (packs === null) clearSelectedPacks(viewerId);
       else setSelectedPacks(viewerId, packs);
     },
-    onNoteRequest: (body, viewer) => addNote(body.targetKey, viewer.id, viewer.name, body.text),
-    onDeleteNote: (id: number) => deleteNote(id),
-    getNoteById: (id: number) => getNoteById(id),
+    // Notes, reminders and staged changes are this tenant's own: each tenant sees only what was made in it.
+    onNoteRequest: (body, viewer) => addNote(tenantId, body.targetKey, viewer.id, viewer.name, body.text),
+    onDeleteNote: (id: number) => deleteNote(tenantId, id),
+    getNoteById: (id: number) => getNoteById(tenantId, id),
     // A shared instance shows each viewer only what their own Intune role shows them. On this machine
     // alone (loopback) there's one person, who made the scan: nothing to narrow.
     ...(LOOPBACK_HOSTS.has(host) ? {} : { policyVisibility: fetchVisiblePolicies }),
     reminders: {
-      list: listReminders,
-      get: getReminder,
-      add: (input, viewer) => addReminder(input, viewer.id, viewer.name),
-      complete: (id) => completeReminder(id),
-      snooze: (id) => snoozeReminder(id),
-      remove: deleteReminder,
+      list: () => listReminders(tenantId),
+      get: (id) => getReminder(tenantId, id),
+      add: (input, viewer) => addReminder(tenantId, input, viewer.id, viewer.name),
+      complete: (id) => completeReminder(tenantId, id),
+      snooze: (id) => snoozeReminder(tenantId, id),
+      remove: (id) => deleteReminder(tenantId, id),
     },
-    onStageChange: (body: StageChangeRequestBody, viewer) => stageChange(body, viewer.id, viewer.name),
+    onStageChange: (body: StageChangeRequestBody, viewer) => stageChange(tenantId, body, viewer.id, viewer.name),
     onUpdateChange: (id: number, body: UpdateChangeRequestBody, viewer) => {
       // "Reviewed by" always names the real signed-in viewer, never
       // client-supplied text — otherwise anyone could type any name into
       // the box and claim someone else reviewed a change.
       // An empty value takes the review back; anything else records the signed-in viewer, whatever was sent.
-      if (body.reviewedBy !== undefined) return updateReviewer(id, body.reviewedBy === "" ? "" : viewer.name);
-      if (body.reason !== undefined) return updateReason(id, body.reason);
-      if (body.policyName !== undefined) return updateNewPolicyName(id, body.policyName);
+      if (body.reviewedBy !== undefined) return updateReviewer(tenantId, id, body.reviewedBy === "" ? "" : viewer.name);
+      if (body.reason !== undefined) return updateReason(tenantId, id, body.reason);
+      if (body.policyName !== undefined) return updateNewPolicyName(tenantId, id, body.policyName);
       throw new Error("reason, reviewedBy or policyName is required");
     },
-    onRevertChange: (id: number) => revertChange(id),
+    onRevertChange: (id: number) => revertChange(tenantId, id),
     onPushChange: (id, writeToken, viewer, report) => applyPush(id, writeToken, viewer, report, tenantId),
-    getChangeById: (id: number) => getChangeById(id),
+    getChangeById: (id: number) => getChangeById(tenantId, id),
   });
   console.log(`intuneatlas ui — ${url}`);
   if (!staticReport) console.log("No report yet — sign in, then scan from the page that just opened.");
@@ -164,8 +165,8 @@ export async function runUi(options: UiOptions): Promise<void> {
   }
 }
 
-function enrichReport(report: ScanReport): RawEnrichedReport {
-  return { ...report, notes: getAllNotes(), changes: getAllChanges() };
+function enrichReport(report: ScanReport, tenant: string): RawEnrichedReport {
+  return { ...report, notes: getAllNotes(tenant), changes: getAllChanges(tenant) };
 }
 
 /** Reads a canned report or the last stored scan — never touches Graph; live scanning only ever happens via a signed-in browser session (see runViewerTriggeredScan). */
@@ -174,14 +175,15 @@ async function resolveStaticReport(options: UiOptions): Promise<ScanReport | und
     const raw = await readFile(options.report, "utf8");
     return JSON.parse(raw) as ScanReport;
   }
-  return getLatestScan(options.tenant);
+  // The same tenant the server signs in to — never another tenant's last scan.
+  return getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
 }
 
 async function runViewerTriggeredScan(tenantId: string, graphToken: string, baselinePath: string | undefined): Promise<ScanReport> {
   // recordScan persists only the raw report — evaluating against a
   // different baseline selection later never needs another scan.
   // The baselines only tell the scan which definitions to also look up, so settings a baseline expects but the tenant lacks have names.
-  const baselineRules = await loadBaselines(baselineDirs(baselinePath));
+  const baselineRules = await loadBaselines(baselineDirs(tenantId, baselinePath));
   // Set into the stored scan: whoever presses Sync may see only part of the tenant (see scan/merge.ts).
   const rawReport = await mergeWithPrevious(graphToken, getLatestScan(tenantId), await buildReport(graphToken, "interactive-browser", tenantId, baselineDefinitionIds(baselineRules)));
   recordScan(rawReport);
@@ -233,9 +235,10 @@ function narrowForViewer(report: RawEnrichedReport, visible: ReadonlyMap<string,
 async function evaluateForViewer(
   report: RawEnrichedReport,
   viewer: ViewerIdentity,
+  tenant: string,
   baselinePath: string | undefined,
 ): Promise<ViewerReport> {
-  const baselineRules = await loadBaselines(baselineDirs(baselinePath));
+  const baselineRules = await loadBaselines(baselineDirs(tenant, baselinePath));
   const activePacks = getSelectedPacks(viewer.id);
   // What each baseline's releases changed, from every baseline (not only the viewer's active ones) — knowledge, not a judgment.
   const baselineReleases = baselineReleaseChanges(baselineRules, schemasOf(report));
@@ -250,7 +253,7 @@ async function evaluateForViewer(
     // A baseline can be renamed or removed from the UI only if it sits in the user's own folder.
     baselinePacks: listBaselinePacks(baselineRules).map((pack) => ({
       ...pack,
-      editable: !baselinePath && existsSync(join(userBaselinesDir(), ...pack.path.split("/"))),
+      editable: !baselinePath && existsSync(join(userBaselinesDir(tenant), ...pack.path.split("/"))),
     })),
     activeBaselinePacks: activePacks ?? null,
     baselineReleases,
@@ -262,6 +265,6 @@ async function evaluateForViewer(
       : viewer.visiblePolicies?.size === 0
         ? { visibilityError: "Your Intune role doesn't let you see any policies in this tenant, so there's nothing to show here." }
         : {}),
-    ...(baselinePath ? {} : { baselineFolder: userBaselinesDir() }),
+    ...(baselinePath ? {} : { baselineFolder: userBaselinesDir(tenant) }),
   };
 }

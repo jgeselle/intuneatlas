@@ -74,23 +74,23 @@ export function addDays(date: string, days: number): string {
   return today(new Date(Date.UTC(y, m - 1, d + days)));
 }
 
-export function listReminders(): Reminder[] {
-  const rows = getDb().prepare(`SELECT * FROM reminders ORDER BY due_on ASC, id ASC`).all() as unknown as ReminderRow[];
+export function listReminders(tenant: string): Reminder[] {
+  const rows = getDb().prepare(`SELECT * FROM reminders WHERE tenant = ? ORDER BY due_on ASC, id ASC`).all(tenant) as unknown as ReminderRow[];
   return rows.map(fromRow);
 }
 
-export function getReminder(id: number): Reminder | undefined {
-  const row = getDb().prepare(`SELECT * FROM reminders WHERE id = ?`).get(id) as unknown as ReminderRow | undefined;
+export function getReminder(tenant: string, id: number): Reminder | undefined {
+  const row = getDb().prepare(`SELECT * FROM reminders WHERE tenant = ? AND id = ?`).get(tenant, id) as unknown as ReminderRow | undefined;
   return row ? fromRow(row) : undefined;
 }
 
-export function addReminder(input: ReminderInput, createdById: string, createdBy: string): Reminder[] {
+export function addReminder(tenant: string, input: ReminderInput, createdById: string, createdBy: string): Reminder[] {
   getDb()
     .prepare(
-      `INSERT INTO reminders (target_key, target_name, note, due_on, repeat_months, created_by, created_by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO reminders (tenant, target_key, target_name, note, due_on, repeat_months, created_by, created_by_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(input.targetKey, input.targetName, input.note?.trim() ?? "", input.dueOn, input.repeatMonths ?? null, createdBy, createdById, new Date().toISOString());
-  return listReminders();
+    .run(tenant, input.targetKey, input.targetName, input.note?.trim() ?? "", input.dueOn, input.repeatMonths ?? null, createdBy, createdById, new Date().toISOString());
+  return listReminders(tenant);
 }
 
 /**
@@ -98,27 +98,27 @@ export function addReminder(input: ReminderInput, createdById: string, createdBy
  * date it was due — not from today, so "every year in March" stays in
  * March — as many cycles as it takes to land after today.
  */
-export function completeReminder(id: number, now: string = today()): Reminder[] {
-  const reminder = getReminder(id);
-  if (!reminder) return listReminders();
+export function completeReminder(tenant: string, id: number, now: string = today()): Reminder[] {
+  const reminder = getReminder(tenant, id);
+  if (!reminder) return listReminders(tenant);
   if (!reminder.repeatMonths) {
-    getDb().prepare(`DELETE FROM reminders WHERE id = ?`).run(id);
-    return listReminders();
+    getDb().prepare(`DELETE FROM reminders WHERE tenant = ? AND id = ?`).run(tenant, id);
+    return listReminders(tenant);
   }
   let next = addMonths(reminder.dueOn, reminder.repeatMonths);
   while (next <= now) next = addMonths(next, reminder.repeatMonths);
-  getDb().prepare(`UPDATE reminders SET due_on = ? WHERE id = ?`).run(next, id);
-  return listReminders();
+  getDb().prepare(`UPDATE reminders SET due_on = ? WHERE tenant = ? AND id = ?`).run(next, tenant, id);
+  return listReminders(tenant);
 }
 
 export const SNOOZE_DAYS = 7;
 
-export function snoozeReminder(id: number, now: string = today()): Reminder[] {
-  getDb().prepare(`UPDATE reminders SET due_on = ? WHERE id = ?`).run(addDays(now, SNOOZE_DAYS), id);
-  return listReminders();
+export function snoozeReminder(tenant: string, id: number, now: string = today()): Reminder[] {
+  getDb().prepare(`UPDATE reminders SET due_on = ? WHERE tenant = ? AND id = ?`).run(addDays(now, SNOOZE_DAYS), tenant, id);
+  return listReminders(tenant);
 }
 
-export function deleteReminder(id: number): Reminder[] {
-  getDb().prepare(`DELETE FROM reminders WHERE id = ?`).run(id);
-  return listReminders();
+export function deleteReminder(tenant: string, id: number): Reminder[] {
+  getDb().prepare(`DELETE FROM reminders WHERE tenant = ? AND id = ?`).run(tenant, id);
+  return listReminders(tenant);
 }

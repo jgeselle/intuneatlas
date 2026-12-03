@@ -19,7 +19,7 @@ export async function runScan(options: ScanOptions): Promise<void> {
   // selection later never needs another scan.
   // (The baselines are read first only so the scan can also look up the
   // definitions they mention — what a setting is called, not how it's judged.)
-  const baselineRules = await loadBaselines(baselineDirs(options.baseline));
+  const baselineRules = await loadBaselines(baselineDirs(auth.tenantId, options.baseline));
   // Set into the stored scan: whoever scans may see only part of the tenant (see scan/merge.ts).
   const rawReport = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(baselineRules)));
   recordScan(rawReport);

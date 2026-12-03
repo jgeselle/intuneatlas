@@ -116,16 +116,16 @@ export interface StageChangeInput {
  * review regardless. `stagedBy` must be a stable id (Entra object ID), not
  * a display name — see ViewerIdentity.id; `stagedByName` is display-only.
  */
-export function stageChange(input: StageChangeInput, stagedBy: string, stagedByName: string): StagedChange {
+export function stageChange(tenant: string, input: StageChangeInput, stagedBy: string, stagedByName: string): StagedChange {
   const db = getDb();
   const now = new Date().toISOString();
   const reason = input.reason ?? "";
 
   db.prepare(
     `
-    INSERT INTO staged_changes (target_key, target_name, setting_key, policy_id, policy_name, target_kind, rule_id, from_value, to_value, to_structured_json, reason, staged_by, staged_by_name, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(target_key) DO UPDATE SET
+    INSERT INTO staged_changes (tenant, target_key, target_name, setting_key, policy_id, policy_name, target_kind, rule_id, from_value, to_value, to_structured_json, reason, staged_by, staged_by_name, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(tenant, target_key) DO UPDATE SET
       target_name = excluded.target_name,
       setting_key = excluded.setting_key,
       policy_id = excluded.policy_id,
@@ -142,6 +142,7 @@ export function stageChange(input: StageChangeInput, stagedBy: string, stagedByN
       updated_at = excluded.updated_at
   `,
   ).run(
+    tenant,
     input.targetKey,
     input.targetName,
     input.settingKey ?? "",
@@ -159,13 +160,13 @@ export function stageChange(input: StageChangeInput, stagedBy: string, stagedByN
     now,
   );
 
-  const row = db.prepare(`SELECT * FROM staged_changes WHERE target_key = ?`).get(input.targetKey) as unknown as ChangeRow;
+  const row = db.prepare(`SELECT * FROM staged_changes WHERE tenant = ? AND target_key = ?`).get(tenant, input.targetKey) as unknown as ChangeRow;
   return toStagedChange(row);
 }
 
 /** Single-row lookup, used to check ownership before allowing an edit/revert. */
-export function getChangeById(id: number): StagedChange | undefined {
-  const row = getDb().prepare(`SELECT * FROM staged_changes WHERE id = ?`).get(id) as unknown as ChangeRow | undefined;
+export function getChangeById(tenant: string, id: number): StagedChange | undefined {
+  const row = getDb().prepare(`SELECT * FROM staged_changes WHERE tenant = ? AND id = ?`).get(tenant, id) as unknown as ChangeRow | undefined;
   return row ? toStagedChange(row) : undefined;
 }
 
@@ -175,18 +176,18 @@ export class ChangeRefused extends Error {
 }
 
 /** Taking the reason away takes the review with it: a review is of a change and why it's made. */
-export function updateReason(id: number, reason: string): StagedChange {
-  if (!reason.trim()) updateField(id, "reviewed_by", "");
-  return updateField(id, "reason", reason);
+export function updateReason(tenant: string, id: number, reason: string): StagedChange {
+  if (!reason.trim()) updateField(tenant, id, "reviewed_by", "");
+  return updateField(tenant, id, "reason", reason);
 }
 
 // Display name is right here: reviewedBy is attribution, shown as it was
 // signed. Who may review is decided before this is called, by stable id —
 // a change's own stager only as an Admin (see handleUpdateChange).
-export function updateReviewer(id: number, reviewedBy: string): StagedChange {
+export function updateReviewer(tenant: string, id: number, reviewedBy: string): StagedChange {
   // Nothing can be reviewed before it says why it's made.
-  if (reviewedBy.trim() && !getChangeById(id)?.reason.trim()) throw new ChangeRefused("Add a reason before marking the change reviewed.");
-  return updateField(id, "reviewed_by", reviewedBy);
+  if (reviewedBy.trim() && !getChangeById(tenant, id)?.reason.trim()) throw new ChangeRefused("Add a reason before marking the change reviewed.");
+  return updateField(tenant, id, "reviewed_by", reviewedBy);
 }
 
 /**
@@ -194,39 +195,40 @@ export function updateReviewer(id: number, reviewedBy: string): StagedChange {
  * changes that target a new policy — an existing policy's name is a fact
  * about the tenant, not something staged.
  */
-export function updateNewPolicyName(id: number, policyName: string): StagedChange {
+export function updateNewPolicyName(tenant: string, id: number, policyName: string): StagedChange {
   const name = policyName.trim();
   if (!name) throw new Error("A policy name is required.");
-  const existing = getChangeById(id);
+  const existing = getChangeById(tenant, id);
   if (!existing) throw new Error(`No staged change with id ${id}.`);
   if (existing.targetKind !== "new") throw new Error("Only a change staged to a new policy can have its policy renamed.");
-  return updateField(id, "policy_name", name);
+  return updateField(tenant, id, "policy_name", name);
 }
 
-function updateField(id: number, column: "reason" | "reviewed_by" | "policy_name", value: string): StagedChange {
+function updateField(tenant: string, id: number, column: "reason" | "reviewed_by" | "policy_name", value: string): StagedChange {
   const db = getDb();
-  db.prepare(`UPDATE staged_changes SET ${column} = ?, updated_at = ? WHERE id = ?`).run(
+  db.prepare(`UPDATE staged_changes SET ${column} = ?, updated_at = ? WHERE tenant = ? AND id = ?`).run(
     value,
     new Date().toISOString(),
+    tenant,
     id,
   );
-  const row = db.prepare(`SELECT * FROM staged_changes WHERE id = ?`).get(id) as unknown as ChangeRow | undefined;
+  const row = db.prepare(`SELECT * FROM staged_changes WHERE tenant = ? AND id = ?`).get(tenant, id) as unknown as ChangeRow | undefined;
   if (!row) throw new Error(`No staged change with id ${id}.`);
   return toStagedChange(row);
 }
 
 /** Returns the target key that was reverted, so callers can update any in-memory copy of the report — undefined if there was no such change. */
-export function revertChange(id: number): string | undefined {
+export function revertChange(tenant: string, id: number): string | undefined {
   const db = getDb();
-  const row = db.prepare(`SELECT target_key FROM staged_changes WHERE id = ?`).get(id) as { target_key: string } | undefined;
+  const row = db.prepare(`SELECT target_key FROM staged_changes WHERE tenant = ? AND id = ?`).get(tenant, id) as { target_key: string } | undefined;
   if (!row) return undefined;
-  db.prepare(`DELETE FROM staged_changes WHERE id = ?`).run(id);
+  db.prepare(`DELETE FROM staged_changes WHERE tenant = ? AND id = ?`).run(tenant, id);
   return row.target_key;
 }
 
-/** All staged changes, keyed by target — merged into a served report the same way notes are. */
-export function getAllChanges(): Record<string, StagedChange> {
-  const rows = getDb().prepare(`SELECT * FROM staged_changes`).all() as unknown as ChangeRow[];
+/** All of the tenant's staged changes, keyed by target — merged into a served report the same way notes are. */
+export function getAllChanges(tenant: string): Record<string, StagedChange> {
+  const rows = getDb().prepare(`SELECT * FROM staged_changes WHERE tenant = ?`).all(tenant) as unknown as ChangeRow[];
   const result: Record<string, StagedChange> = {};
   for (const row of rows) result[row.target_key] = toStagedChange(row);
   return result;
