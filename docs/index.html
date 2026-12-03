@@ -228,21 +228,13 @@
             <br><b>Only if you want to push changes to Intune from the app</b>, also add
             <code>DeviceManagementConfiguration.ReadWrite.All</code> (delegated) and grant admin consent for it.
             It is the one permission that lets the app write. Sign-in never asks for it; it is used only at the
-            moment an Admin pushes a reviewed change (see <a href="#push">Pushing a change</a>). Leave it out and
+            moment someone pushes a reviewed change (see <a href="#push">Pushing a change</a>). Leave it out and
             the app cannot change anything in your tenant.
           </li>
           <li>
-            <b>App roles</b> → <b>Create app role</b>, three times, one for each of:
-            <code>viewer</code> (browse only), <code>contributor</code> (+ notes, staging and
-            managing your own changes), and <code>admin</code> (+ triggering scans, managing
-            and reviewing everyone's changes, their own included, adding and removing baselines, pushing changes to Intune). For each: <b>Allowed member types</b> → <b>Users/Groups</b>,
-            <b>Value</b> exactly the lowercase name above.
-          </li>
-          <li>
             <b>Microsoft Entra ID</b> → <b>Enterprise applications</b> → your app →
-            <b>Users and groups</b> → <b>Add user/group</b>, and assign yourself (and anyone
-            else who'll use it) to one of the three roles. <b>Required</b> — skip it and you'll
-            get a "no role assigned" screen with nothing to do.
+            <b>Users and groups</b> → <b>Add user/group</b>, and add yourself and anyone else who'll use it.
+            There are no roles to pick: what each person sees and may change follows their own Intune role.
           </li>
           <li>
             Same app → <b>Properties</b> → <b>Assignment required?</b> → <b>Yes</b>.
@@ -270,7 +262,7 @@
           </li>
           <li>
             The web UI opens at <code>http://localhost:7878</code>. The first time there is nothing to
-            show yet: click <b>Scan now</b> (it needs the Admin role) and wait for the scan to finish.
+            show yet: click <b>Scan now</b> and wait for the scan to finish.
             After that the UI opens on the last scan, and <b>Sync now</b> in the sidebar runs a new one.
             Reopening <code>ui</code> later reuses the cached sign-in on Windows and macOS; on Linux it
             prompts again each time.
@@ -311,7 +303,7 @@
           </li>
           <li>
             <b>Change log</b> — changes you've staged, each needing a reason and a reviewer, and from where
-            an Admin can push them to Intune.
+            they can be pushed to Intune.
           </li>
         </ul>
         <p>
@@ -339,11 +331,12 @@
         <h2>Sharing it with a team</h2>
         <p>
           On your own machine IntuneAtlas is yours alone. Shared, everyone who connects signs in with their
-          own Microsoft account, and what they can do follows the App Role you assigned them
-          (<a href="#register-app">above</a>): Viewers can browse, Contributors can also add notes and manage
-          their own staged changes, and only Admins can trigger a new scan, manage and review anyone's changes, add and
-          remove baselines, or push a change to Intune. Reviews, notes and history are then the team's, not
-          one person's.
+          own Microsoft account, and what they can do follows their own Intune role: they see the policies
+          their role and scope tags show them, a scan of theirs refreshes just that part and keeps the rest,
+          and a push is checked by Intune like any change in the admin center. Anyone can add notes, stage,
+          review and push; only an Intune or Global Administrator in Entra can add or remove baselines, or
+          edit someone else's notes and changes. Reviews, notes and history are then the team's, not one
+          person's.
         </p>
         <p>There are two ways to share it. Hosting it on Azure is the simpler one.</p>
       </section>
@@ -423,7 +416,7 @@
         <p>
           A staged change can be written to Intune from the <b>Change log</b>. It needs three things: the
           optional write permission on the app registration (<a href="#register-app">above</a>), a reason and
-          an Admin's review on the change, and the Admin role.
+          a review on the change, and an Intune role that may edit the policy.
         </p>
         <ul>
           <li>
@@ -537,9 +530,9 @@ settings:
             every write, whatever IntuneAtlas allows.
           </li>
           <li>
-            <b>Give the Admin role only to Intune admins.</b> It can push changes, so assign it through a group,
-            ideally with Privileged Identity Management, and cover the app with a Conditional Access policy
-            that asks for phishing-resistant MFA and a compliant device.
+            <b>Let in only the people who need it.</b> Assign the app through a group, keep Intune
+            Administrator for those who need it, ideally with Privileged Identity Management, and cover the
+            app with a Conditional Access policy that asks for phishing-resistant MFA and a compliant device.
           </li>
           <li>
             <b>Automation gets its own app registration.</b> <code>--client-secret</code> signs in as the app,

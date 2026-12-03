@@ -97,9 +97,9 @@ Around that:
   same options, ranges, lists and sub-settings the portal offers.
 - **Staged, reviewed, then pushed.** A changed value is staged in the policy
   that holds it or in a new policy you name, and needs a reason and a
-  reviewer — an Admin, who may be the one who staged it. An Admin can then
-  push it to Intune — one change at a time, after a check that the tenant
-  still holds the value the change was staged from. Pushing needs a write
+  reviewer, who may be the one who staged it. Then it can be pushed to
+  Intune with the pusher's own Intune rights — one change at a time, after
+  a check that the tenant still holds the value the change was staged from. Pushing needs a write
   permission the app doesn't have unless you add it.
 - **A history per setting.** Every scan is compared with the one before, and
   what changed — a value, a policy starting or no longer setting it, an
@@ -156,10 +156,12 @@ access, and how you can check it yourself:
   [`src/push`](./src/push); nothing else sends anything but a GET to Graph.
   See [`test/`](./test) for the suite covering both the merge logic that
   decides what you see and what a push sends.
-- **Roles are checked on the server.** Entra App Roles (Viewer /
-  Contributor / Admin) decide who may change anything, in the web UI and
-  the CLI alike — see the
-  [Getting started guide](https://intuneatlas.com/docs/) for assigning them.
+- **Intune decides who may do what.** IntuneAtlas has no roles of its
+  own: anyone signed in may scan, add notes, stage, review and push, and
+  Graph checks their own Intune role on every read and write. Only an
+  Intune or Global Administrator in Entra may add or remove baselines, or
+  edit someone else's notes and changes. Checked on the server, in the web
+  UI and the CLI alike.
 - **Nobody sees more than Intune shows them.** On a shared instance each
   person who signs in sees only the policies their own Intune role and scope
   tags let them see — IntuneAtlas asks Intune with their own sign-in — and a
@@ -188,7 +190,7 @@ part is asked to follow the [code of conduct](./CODE_OF_CONDUCT.md).
 - [x] Reviewed changes: stage a change in an existing or a new policy, with a required reason and a signed-in reviewer
 - [x] Packaging: standalone Windows binary (SEA), PowerShell installer, winget manifest template
 - [x] `ui --persist` / `--stop` — a shared instance that survives reboots (Scheduled Task on Windows, systemd on Linux)
-- [x] Entra App Roles (Viewer / Contributor / Admin), enforced server-side across the UI and CLI
+- [x] No roles of its own: Intune decides what each person sees, scans and pushes; Entra Intune and Global Administrators manage baselines
 - [x] Sigstore build provenance + SBOM attestations on every released binary — see [Trust model](#trust-model)
 - [x] Per-setting history of what changed between scans
 - [x] Taking a setting out of a policy, staged and pushed like any change
@@ -197,7 +199,7 @@ part is asked to follow the [code of conduct](./CODE_OF_CONDUCT.md).
 - [ ] Legacy (template-based) device configuration profiles beyond a handful of Windows Device Restrictions settings
 - [x] `intuneatlas search` and `intuneatlas check` — the last scan searched, or checked against a baseline (a folder or a URL) for one group, from the terminal, with an exit code for scheduled jobs
 - [x] Container image and an Azure Container Apps template with a "Deploy to Azure" button — see [`infra/azure`](./infra/azure)
-- [ ] Scheduled scans for a hosted instance — today a signed-in Admin starts each scan
+- [ ] Scheduled scans for a hosted instance — today someone signed in starts each scan
 - [ ] GitHub Action for scheduled drift scanning
 
 ## License
