@@ -1,8 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { sharedBaselinesDir, userBaselinesDir } from "../baselines/dirs.js";
+import { join } from "node:path";
 
 const CACHE_DIR = join(homedir(), ".intuneatlas");
 const DB_PATH = join(CACHE_DIR, "intuneatlas.db");
@@ -98,7 +97,7 @@ export function getDb(): DatabaseSync {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
-    -- Its unique index, one change per tenant and target, is made in migrate(): an older database gets the tenant column there first.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_staged_changes_tenant_target ON staged_changes(tenant, target_key);
 
     -- What happened to each setting, scan to scan (see src/storage/history.ts).
     -- Small next to the snapshots: one row per change, not per setting per scan.
@@ -302,34 +301,5 @@ function migrate(db: DatabaseSync): void {
   if (!notesColumns.some((c) => c.name === "author_id")) {
     db.exec(`ALTER TABLE notes ADD COLUMN author_id TEXT NOT NULL DEFAULT ''`);
   }
-
-  // tenant — notes, staged changes and reminders belong to the tenant they
-  // were made in, and each tenant sees only its own. Rows from before have
-  // none; they're given the tenant scanned most recently, the one they were
-  // most likely made in — and stay without one until there's a scan.
-  for (const table of ["notes", "staged_changes", "reminders"]) {
-    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-    if (!columns.some((c) => c.name === "tenant")) db.exec(`ALTER TABLE ${table} ADD COLUMN tenant TEXT NOT NULL DEFAULT ''`);
-  }
-  const latest = db.prepare(`SELECT tenant FROM scans ORDER BY scanned_at DESC, id DESC LIMIT 1`).get() as { tenant: string } | undefined;
-  if (latest) {
-    for (const table of ["notes", "staged_changes", "reminders"]) db.prepare(`UPDATE ${table} SET tenant = ? WHERE tenant = ''`).run(latest.tenant);
-  }
-  if (latest) adoptSharedBaselines(latest.tenant);
-  db.exec(`DROP INDEX IF EXISTS idx_staged_changes_target`);
-  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_staged_changes_tenant_target ON staged_changes(tenant, target_key)`);
 }
 
-/**
- * Baselines from before each tenant had its own folder all sat in one,
- * shared by every tenant. They become the baselines of the tenant scanned
- * most recently — once: if that tenant already has a folder, the shared
- * one is left where it is.
- */
-function adoptSharedBaselines(tenant: string): void {
-  const shared = sharedBaselinesDir();
-  const own = userBaselinesDir(tenant);
-  if (!existsSync(shared) || existsSync(own)) return;
-  mkdirSync(dirname(own), { recursive: true });
-  renameSync(shared, own);
-}

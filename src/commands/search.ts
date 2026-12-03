@@ -5,6 +5,7 @@ import type { SettingIndexEntry } from "../scan/types.js";
 import { getLatestScan } from "../storage/scans.js";
 import { resolveBaseline } from "./check.js";
 import { csvCell, finding, resolveGroup, scannedLabel, settingLines, STATES, type CheckFinding } from "./checkResult.js";
+import { chosenTenant } from "../storage/tenants.js";
 
 export interface SearchOptions {
   /** Words to look for; a setting matches when every one of them appears somewhere in it. */
@@ -38,7 +39,8 @@ export async function runSearch(options: SearchOptions): Promise<void> {
   if (options.state && !state) throw new Error(`Unknown --state "${options.state}" — expected one of: ${STATES.join(", ")}.`);
   const say = (message: string) => console.error(message);
 
-  const raw = getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
+  const tenant = await chosenTenant(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
+  const raw = tenant ? getLatestScan(tenant) : undefined;
   if (!raw) throw new Error("There is no scan to search yet. Run `intuneatlas scan` first.");
 
   // The baselines of the tenant this scan is of.

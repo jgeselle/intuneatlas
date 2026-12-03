@@ -33,6 +33,7 @@ import {
   updateReviewer,
   type StagedChange,
 } from "../storage/changes.js";
+import { chosenTenant, tenantIdOf } from "../storage/tenants.js";
 
 export interface UiOptions {
   tenant?: string;
@@ -67,7 +68,11 @@ export async function runUi(options: UiOptions): Promise<void> {
   // INTUNEATLAS_CLIENT_ID, read by resolveClientId, for --client-id); INTUNEATLAS_PORT moves it off 7878.
   const host = options.host ?? process.env.INTUNEATLAS_HOST ?? "127.0.0.1";
   const redirectUri = checkRedirectUri(options.redirectUri ?? process.env.INTUNEATLAS_REDIRECT_URI);
-  const staticReport = await resolveStaticReport(options);
+  // By its id, whether named by id or by domain — or, named by neither, the tenant scanned last.
+  // A --report file names its own tenant: the last scan is no stand-in for it.
+  const given = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID;
+  const chosen = given || !options.report ? await chosenTenant(given) : undefined;
+  const staticReport = await resolveStaticReport(options, chosen);
 
   // As a container's main process nothing ends this on SIGTERM unless it says so itself —
   // without it every restart or scale-down waits out the platform's kill timeout.
@@ -78,7 +83,7 @@ export async function runUi(options: UiOptions): Promise<void> {
   // tenant to scope itself to. Fall back to whatever a stored/loaded report
   // already names so returning to a tenant you've scanned before doesn't
   // require retyping it.
-  const tenantId = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID ?? staticReport?.tenant;
+  const tenantId = chosen ?? (staticReport ? await tenantIdOf(staticReport.tenant) : undefined);
   if (!tenantId) {
     throw new Error(
       "Missing tenant. Pass --tenant <id-or-domain> (or set INTUNEATLAS_TENANT_ID) — needed to sign in — or run `intuneatlas scan` first.",
@@ -170,13 +175,13 @@ function enrichReport(report: ScanReport, tenant: string): RawEnrichedReport {
 }
 
 /** Reads a canned report or the last stored scan — never touches Graph; live scanning only ever happens via a signed-in browser session (see runViewerTriggeredScan). */
-async function resolveStaticReport(options: UiOptions): Promise<ScanReport | undefined> {
+async function resolveStaticReport(options: UiOptions, tenant: string | undefined): Promise<ScanReport | undefined> {
   if (options.report) {
     const raw = await readFile(options.report, "utf8");
     return JSON.parse(raw) as ScanReport;
   }
   // The same tenant the server signs in to — never another tenant's last scan.
-  return getLatestScan(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
+  return tenant ? getLatestScan(tenant) : undefined;
 }
 
 async function runViewerTriggeredScan(tenantId: string, graphToken: string, baselinePath: string | undefined): Promise<ScanReport> {

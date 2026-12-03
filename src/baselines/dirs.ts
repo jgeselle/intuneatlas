@@ -18,7 +18,3 @@ export function tenantFolder(tenant: string): string {
   return folder;
 }
 
-/** Where the baselines of every tenant lived before each had its own — see adoptSharedBaselines. */
-export function sharedBaselinesDir(): string {
-  return join(homedir(), ".intuneatlas", "baselines");
-}

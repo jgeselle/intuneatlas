@@ -2,6 +2,7 @@ import { createInterface } from "node:readline/promises";
 import { getStoredClientId, setStoredClientId } from "../storage/config.js";
 import { createClientCredentialsAuth } from "./clientCredentials.js";
 import { createInteractiveAuth } from "./interactive.js";
+import { tenantIdOf } from "../storage/tenants.js";
 import type { AuthProvider } from "./types.js";
 
 export interface ResolveAuthOptions {
@@ -65,10 +66,12 @@ export async function resolveClientId(explicit?: string): Promise<string> {
 }
 
 export async function resolveAuth(options: ResolveAuthOptions): Promise<AuthProvider> {
-  const tenantId = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID;
-  if (!tenantId) {
+  const given = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID;
+  if (!given) {
     throw new Error("Missing tenant. Pass --tenant <id-or-domain> or set INTUNEATLAS_TENANT_ID.");
   }
+  // By its id, whether it was named by id or by domain: one tenant, one store (see storage/tenants.ts).
+  const tenantId = await tenantIdOf(given);
 
   const clientId = await resolveClientId(options.clientId);
 

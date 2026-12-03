@@ -16,7 +16,7 @@ export function bundledBaselinesDir(): string {
   return resolveAppPath("baselines", import.meta.url);
 }
 
-export { sharedBaselinesDir, tenantFolder, userBaselinesDir } from "./dirs.js";
+export { tenantFolder, userBaselinesDir } from "./dirs.js";
 import { userBaselinesDir } from "./dirs.js";
 
 /** Where baselines are read from: one explicit directory if given (`--baseline`), otherwise the bundled and the tenant's own. */

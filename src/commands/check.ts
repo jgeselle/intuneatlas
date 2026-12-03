@@ -12,6 +12,7 @@ import { scopeToGroup } from "../scan/scope.js";
 import { getLatestScan, recordScan } from "../storage/scans.js";
 import { mergeWithPrevious } from "../scan/merge.js";
 import { buildCheckResult, formatCsv, formatText, resolveGroup } from "./checkResult.js";
+import { chosenTenant } from "../storage/tenants.js";
 
 export interface CheckOptions extends ResolveAuthOptions {
   /** Scan the tenant first. Without it, the last stored scan is what is checked. */
@@ -48,7 +49,7 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
   const say = (message: string) => console.error(message);
 
   // Whose scan, and whose baselines: the tenant asked for, or the one scanned last.
-  const tenant = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID ?? getLatestScan()?.tenant;
+  const tenant = await chosenTenant(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
   const baseline = await resolveBaseline(options.baseline, say, tenant);
   try {
     const rules = baseline.rules;

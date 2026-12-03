@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { toCsv } from "../csv.js";
 import { getAllNotes } from "../storage/notes.js";
 import { getLatestScan } from "../storage/scans.js";
+import { chosenTenant } from "../storage/tenants.js";
 
 export interface ExportOptions {
   tenant?: string;
@@ -19,7 +20,8 @@ export async function runExport(options: ExportOptions): Promise<void> {
     throw new Error(`Unsupported format "${options.format}" — only csv is available for now.`);
   }
 
-  const report = getLatestScan(options.tenant);
+  const tenant = await chosenTenant(options.tenant ?? process.env.INTUNEATLAS_TENANT_ID);
+  const report = tenant ? getLatestScan(tenant) : undefined;
   if (!report) {
     throw new Error("No scan recorded yet. Run `intuneatlas scan` first.");
   }

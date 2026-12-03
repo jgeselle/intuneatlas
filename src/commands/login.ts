@@ -6,7 +6,7 @@ export async function runLogin(options: ResolveAuthOptions): Promise<void> {
   const token = await auth.getToken();
 
   // The name needs User.Read (or Organization.Read.All), which is optional.
-  const tenant = options.tenant ?? process.env.INTUNEATLAS_TENANT_ID;
+  const tenant = auth.tenantId;
   const name = await fetchTenantDisplayName(token);
 
   console.log(`Signed in to ${name ? `${name} (${tenant})` : tenant} via ${auth.flow}.`);
