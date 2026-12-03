@@ -209,3 +209,22 @@ test("the sync status names the kinds of policy the last scan couldn't read", ()
   assert.match(html, /Not read: compliance policies and enrollment configurations/);
   assert.doesNotMatch(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} />), /Not read/);
 });
+
+test("the state buttons count what the search and platform leave; the stats above count everything", () => {
+  const camera = { ...entry, key: "cam", name: "Allow Camera", category: "Camera", platform: "windows10", state: "Below baseline" as const };
+  const list = [
+    camera,
+    { ...camera, key: "cam-mac", platform: "macOS", state: "Conflict" as const },
+    { ...camera, key: "bt", name: "Allow Bluetooth", category: "Connectivity", state: "Conflict" as const },
+  ];
+  const chips = (query: string, platform: string) => {
+    const html = renderToString(<SettingsView entries={list} query={query} setQuery={nothing} platform={platform} setPlatform={nothing} onOpen={nothing} />);
+    // Each button's label, then its count.
+    return Object.fromEntries(["All", "Below baseline", "Conflict"].map((s) => [s, Number(html.match(new RegExp(`>${s}<span[^>]*>(\\d+)<`))?.[1])]));
+  };
+  assert.deepEqual(chips("", "All"), { All: 3, "Below baseline": 1, Conflict: 2 });
+  assert.deepEqual(chips("camera", "All"), { All: 2, "Below baseline": 1, Conflict: 1 });
+  assert.deepEqual(chips("camera", "windows10"), { All: 1, "Below baseline": 1, Conflict: 0 });
+  const html = renderToString(<SettingsView entries={list} query="camera" setQuery={nothing} platform="windows10" setPlatform={nothing} onOpen={nothing} />);
+  assert.match(html, /Conflicting<\/[^>]+>[^]*?>2</, "the Conflicting stat still counts both");
+});

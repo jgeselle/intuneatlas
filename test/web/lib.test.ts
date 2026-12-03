@@ -110,3 +110,23 @@ test("severityRank sorts rated recommendations first, unrated and unknown ones l
   // A severity a baseline.yml spells some other way still sorts, last.
   assert.equal(severityRank("severe" as never), 4);
 });
+
+test("settingsCsv: the settings as shown, with what each baseline expects — and nothing a spreadsheet would run", async () => {
+  const { settingsCsv } = await import("../../web/src/lib/exportCsv.js");
+  const csv = settingsCsv(
+    [
+      {
+        key: "k", name: "Wallpaper", category: "Personalization", platform: "windows10", cspPath: "./Device/Wallpaper", state: "Below baseline", conflict: false, recs: [],
+        values: ["=HYPERLINK(\"http://x\")", "-1"],
+        sources: [{ policyId: "p1", policyName: "Device, PROD", value: "x", deployed: true }],
+        checks: [{ ruleId: "r", source: "OIB Windows 4.0.1", pack: "oib", policyName: "P", expected: "Block", expectedNode: { kind: "unknown", definitionId: "d", name: "d" }, passed: false }],
+      },
+    ],
+    { k: [{ id: 1, author: "Alex", authorId: "a", createdAt: "2026-12-01", text: "Ask \"Sam\"" }] },
+  );
+  assert.equal(
+    csv,
+    "name,category,platform,cspPath,state,values,policies,baseline,notes\r\n" +
+      `Wallpaper,Personalization,windows10,./Device/Wallpaper,Below baseline,"'=HYPERLINK(""http://x"") / -1","Device, PROD",OIB Windows 4.0.1: Block,"Ask ""Sam"""\r\n`,
+  );
+});

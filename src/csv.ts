@@ -13,7 +13,10 @@ export function toCsv(rows: Array<Record<string, string | number | boolean>>): s
 }
 
 function quote(value: string | number | boolean | undefined): string {
-  const str = value === undefined ? "" : String(value);
+  let str = value === undefined ? "" : String(value);
+  // A value from the tenant can be any text. Opened in a spreadsheet, one that starts like a formula
+  // would be run as one — written with a leading apostrophe it is shown as the text it is.
+  if (/^[=+@\t\r]|^-(?![\d.])/.test(str)) str = `'${str}`;
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

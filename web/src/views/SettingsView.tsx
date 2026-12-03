@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { MagnifyingGlass, ChatCircle, ListChecks, Faders, TrendDown, ArrowsInLineHorizontal, LinkBreak, CircleDashed } from "@phosphor-icons/react";
+import { MagnifyingGlass, DownloadSimple, ChatCircle, ListChecks, Faders, TrendDown, ArrowsInLineHorizontal, LinkBreak, CircleDashed } from "@phosphor-icons/react";
 import { Chip, PageSubtitle, Stat, Empty } from "../components/bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
 import { platformLabel } from "../lib/format.js";
+import { settingsCsv } from "../lib/exportCsv.js";
 import type { Change, Note, Scope, SettingIndexEntry } from "../types.js";
 
 type ListItem = { type: "header"; category: string } | { type: "row"; entry: SettingIndexEntry };
@@ -60,17 +61,19 @@ function SettingsView({
   const platforms = ["All", ...Array.from(new Set(entries.map((e) => e.platform)))];
   const states = ["All", "Below baseline", "Conflict", "Missing", "Not assigned", "Meets baseline", "Not checked"].filter((s) => conflicts || s !== "Conflict");
 
-  const shown = entries.filter(
+  // Search and platform narrow the list and the state buttons' counts alike; the stats above stay the whole picture.
+  const matching = entries.filter(
     (e) =>
       (platform === "All" || e.platform === platform) &&
-      (state === "All" || e.state === state) &&
       (e.name.toLowerCase().includes(query.toLowerCase()) ||
         e.category.toLowerCase().includes(query.toLowerCase()) ||
         (e.cspPath || "").toLowerCase().includes(query.toLowerCase())),
   );
+  const shown = matching.filter((e) => state === "All" || e.state === state);
 
   const categories = Array.from(new Set(shown.map((e) => e.category)));
   const count = (s: string) => entries.filter((e) => e.state === s).length;
+  const matchingCount = (s: string) => matching.filter((e) => e.state === s).length;
   // "Missing" entries are synthetic — a baseline rule with no matching
   // setting anywhere in the tenant, not something actually configured —
   // so they're excluded from what "Managed" claims to count.
@@ -134,6 +137,16 @@ function SettingsView({
               className="w-full rounded-md border border-stone-300 bg-surface py-2 pl-9 pr-3 text-sm placeholder-stone-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
             />
           </div>
+          <button
+            type="button"
+            disabled={shown.length === 0}
+            onClick={() => downloadCsv(settingsCsv(shown, notes), `intuneatlas-${title.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`)}
+            title={`Download the ${shown.length === 1 ? "setting" : `${shown.length} settings`} shown as a CSV file`}
+            className="flex shrink-0 items-center gap-1.5 rounded-md bg-surface px-3 text-sm font-medium text-stone-600 ring-1 ring-inset ring-stone-300 hover:bg-stone-50 focus:outline-none focus-visible:ring-teal-500 disabled:opacity-50"
+          >
+            <DownloadSimple className="h-4 w-4" />
+            Export CSV
+          </button>
         </div>
         <div className="flex flex-wrap gap-1">
           {states.map((s) => (
@@ -146,7 +159,7 @@ function SettingsView({
               }
             >
               {s}
-              <span className="ml-1.5 tabular-nums opacity-60">{s === "All" ? entries.length : count(s)}</span>
+              <span className="ml-1.5 tabular-nums opacity-60">{s === "All" ? matching.length : matchingCount(s)}</span>
             </button>
           ))}
           <span className="mx-1 hidden w-px bg-stone-200 sm:block" />
@@ -249,3 +262,14 @@ function SettingsView({
 }
 
 export { SettingsView };
+
+/** Hands a CSV to the browser as a download. */
+function downloadCsv(csv: string, fileName: string): void {
+  // The byte-order mark makes Excel read it as UTF-8, not the system's code page.
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
