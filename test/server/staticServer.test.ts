@@ -185,6 +185,7 @@ test("baselineVerdicts: real settings are reduced to their verdict, Missing entr
     baselinePacks: [{ path: "oib/v4" }],
     activeBaselinePacks: ["oib/v4"],
     baselineReleases: { a: [{ pack: "oib/v4", kind: "changed" }] },
+    definitionChanges: { a: [{ kind: "optionAdded" }] },
     settings: [
       { key: "a::w", name: "A", sources: [{ big: "payload" }], schemas: { a: {} }, state: "Below baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
       { key: "b::w", name: "B", sources: [], state: "Not checked", recs: [] },
@@ -201,6 +202,7 @@ test("baselineVerdicts: real settings are reduced to their verdict, Missing entr
     baselinePacks: [{ path: "oib/v4" }],
     activeBaselinePacks: ["oib/v4"],
     baselineReleases: { a: [{ pack: "oib/v4", kind: "changed" }] },
+    definitionChanges: { a: [{ kind: "optionAdded" }] },
   });
 });
 

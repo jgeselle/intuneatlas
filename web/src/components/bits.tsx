@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { Dropdown } from "./Dropdown.js";
 import { ArrowCounterClockwise, Check, CaretRight, Copy, Trash } from "@phosphor-icons/react";
 import { SEVERITY_STYLE } from "../lib/styles.js";
-import type { BaselineReleaseChange, HistoryEntry, Note, Scope, Session, SettingRecommendation, ValueDifference } from "../types.js";
+import type { BaselineReleaseChange, HistoryEntry, Note, NoticedDefinitionChange, Scope, Session, SettingRecommendation, ValueDifference } from "../types.js";
 import { allows } from "../lib/permissions.js";
 
 function Chip({ className = "", children }: { className?: string; children: ReactNode }) {
@@ -490,6 +490,54 @@ function BaselineReleaseList({ changes }: { changes: BaselineReleaseChange[] | u
   );
 }
 
+const DEFINITION_CHANGE_LABEL: Record<NoticedDefinitionChange["kind"], string> = {
+  renamed: "Renamed",
+  optionAdded: "Option added",
+  optionRemoved: "Option taken out",
+  optionRenamed: "Option renamed",
+  defaultChanged: "Default changed",
+  rangeChanged: "Allowed range changed",
+  removed: "Taken out of the catalog",
+};
+
+/**
+ * What Microsoft changed about the setting's definition in Intune's
+ * catalog, newest first. Dated by when the app noticed — the catalog has
+ * no version or release date. Nothing noticed, no section.
+ */
+function DefinitionChangeList({ changes }: { changes: NoticedDefinitionChange[] | undefined }) {
+  if (!changes || changes.length === 0) return null;
+  return (
+    <section>
+      <h3 className="font-sans text-xs font-semibold uppercase tracking-wide text-stone-500">
+        Catalog changes<span className="ml-1.5 font-normal tabular-nums text-stone-400">· {changes.length}</span>
+      </h3>
+      <ol className="mt-2 space-y-2">
+        {changes.map((change, i) => (
+          <li key={i} className="rounded-md border border-stone-200 bg-surface px-3 py-2.5 text-xs">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-stone-800">{DEFINITION_CHANGE_LABEL[change.kind]}</span>
+              <span className="shrink-0 text-stone-400">
+                Noticed{" "}
+                <time className="tabular-nums" dateTime={change.noticedOn}>
+                  {dayLabel(change.noticedOn)}
+                </time>
+              </span>
+            </div>
+            {change.from !== undefined && change.to !== undefined ? (
+              <div className="mt-1.5">
+                <Diff from={change.from} to={change.to} />
+              </div>
+            ) : change.from !== undefined || change.to !== undefined ? (
+              <p className="mt-1 text-stone-700">{change.to ?? change.from}</p>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /**
  * One number at the top of a page: a small bold label with its icon in
  * front, both grey, and the number. No colour — the tiles say what is
@@ -543,4 +591,4 @@ function RevertButton({ onRevert, className = "", compact = false }: { onRevert:
   );
 }
 
-export { RevertButton, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, Stat, ValueDisplay, dayLabel };
+export { RevertButton, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, Stat, ValueDisplay, dayLabel };

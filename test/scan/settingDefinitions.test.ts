@@ -21,6 +21,12 @@ function memoryStore(now: () => number = Date.now): DefinitionStore & { rows: Ma
     setMany: (entries) => {
       for (const [key, json] of entries) rows.set(key, { json, at: now() });
     },
+    catalog: () => {
+      const at = rows.get("catalog")?.at;
+      if (at === undefined) return undefined;
+      const prefix = "configurationSettings/";
+      return new Map([...rows].filter(([key, row]) => key.startsWith(prefix) && row.at === at).map(([key, row]) => [key.slice(prefix.length), row.json]));
+    },
   };
 }
 
@@ -113,6 +119,30 @@ test("catalog: kept for a week across restarts, then fetched again", async (t) =
   restart();
   await resolveSettingDefinition("token", "in_catalog");
   assert.equal(calls.length, once * 2);
+});
+
+test("catalog: a refresh that replaces a kept catalog is told the old and the new; the first download isn't", async (t) => {
+  mockGraph(t);
+  let now = 1_000_000;
+  const store = memoryStore(() => now);
+  const told: Array<[ReadonlyMap<string, string>, ReadonlyMap<string, string>]> = [];
+  const restart = () => useDefinitionStore(store, (previous, next) => told.push([previous, next]));
+
+  restart();
+  await loadCatalog("token");
+  assert.equal(told.length, 0, "nothing to compare the first catalog with");
+
+  // Microsoft renames it in the week after.
+  const kept = store.rows.get("configurationSettings/in_catalog")!;
+  store.rows.set("configurationSettings/in_catalog", { ...kept, json: JSON.stringify({ ...JSON.parse(kept.json), displayName: "Old name" }) });
+  now += 8 * 24 * 60 * 60 * 1000;
+  restart();
+  await loadCatalog("token");
+  assert.equal(told.length, 1);
+  const [previous, next] = told[0];
+  assert.equal(JSON.parse(previous.get("in_catalog")!).displayName, "Old name");
+  assert.equal(JSON.parse(next.get("in_catalog")!).displayName, "In the catalog");
+  assert.deepEqual([...next.keys()].sort(), ["admx_thing", "apple_thing", "in_catalog", "orphan"], "Settings Catalog definitions only, by id");
 });
 
 test("catalog: a definition it doesn't hold is never asked for on its own", async (t) => {

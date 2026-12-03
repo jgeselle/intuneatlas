@@ -9,6 +9,7 @@ import { scopeToGroup } from "../scan/scope.js";
 import { addPack, removePack, renamePack } from "../baselines/manage.js";
 import { listBaselinePacks, type BaselinePack } from "../baselines/packs.js";
 import { baselineReleaseChanges, type BaselineReleaseChange } from "../knowledge/baselineReleases.js";
+import { definitionChangesFor, type NoticedDefinitionChange } from "../storage/definitionChanges.js";
 import type { SettingSchema } from "../scan/types.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport, type ScanReport } from "../scan/report.js";
 import { LOOPBACK_HOSTS, startServer } from "../server/staticServer.js";
@@ -51,6 +52,8 @@ export type ViewerReport = RawEnrichedReport & {
   activeBaselinePacks: string[] | null;
   /** What each baseline's releases changed, by setting definition id — see knowledge/baselineReleases.ts. */
   baselineReleases: Record<string, BaselineReleaseChange[]>;
+  /** What Microsoft changed about the definitions of the settings shown, by definition id — see knowledge/definitionChanges.ts. */
+  definitionChanges: Record<string, NoticedDefinitionChange[]>;
   baselineFolder?: string;
   visibilityError?: string;
 };
@@ -226,6 +229,8 @@ async function evaluateForViewer(
     })),
     activeBaselinePacks: activePacks ?? null,
     baselineReleases,
+    // Only for the settings this report shows, Missing ones included — the table holds the whole catalog's.
+    definitionChanges: definitionChangesFor(evaluated.settings.flatMap((entry) => (entry.definitionId ? [entry.definitionId] : []))),
     // Said, rather than left as an empty page: an IntuneAtlas role without an Intune role shows nothing.
     ...(viewer.visibilityError
       ? { visibilityError: viewer.visibilityError }

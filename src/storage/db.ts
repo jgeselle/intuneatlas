@@ -135,6 +135,18 @@ export function getDb(): DatabaseSync {
       fetched_at INTEGER NOT NULL
     );
 
+    -- What Microsoft changed about setting definitions, noticed when a
+    -- refresh replaced the kept catalog (see storage/definitionChanges.ts).
+    CREATE TABLE IF NOT EXISTS definition_changes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      definition_id TEXT NOT NULL,
+      noticed_on TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      from_text TEXT,
+      to_text TEXT
+    );
+    CREATE INDEX IF NOT EXISTS definition_changes_by_id ON definition_changes (definition_id);
+
     -- Dates to come back to a setting, shared by everyone (see storage/reminders.ts).
     CREATE TABLE IF NOT EXISTS reminders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -93,6 +93,7 @@ const drawer = (viewer: Session | null) =>
   renderToString(
     <SettingDrawer
       entry={entry}
+      definitionChanges={[{ definitionId: "uac", noticedOn: "2026-12-03", kind: "optionAdded", to: "Admin Approval Mode with Administrator protection" }]}
       releases={[{ pack: "oib/windows-4.0.1", name: "OIB Windows 4.0.1", version: "4.0.1", released: "2026-11-05", previousVersion: "4.0", kind: "changed", from: "Administrator protection", to: "Legacy Admin Approval Mode" }]}
       notes={[{ id: 1, author: "Ada Example", authorId: "me", createdAt: "2026-10-01T00:00:00Z", text: "Kept on purpose" }]}
       reminders={[{ id: 1, targetKey: entry.key, targetName: entry.name, note: "Renew", dueOn: "2026-01-01", repeatMonths: 12, createdBy: "Ada Example", createdById: "me", createdAt: "2026-01-01T00:00:00Z" }]}
@@ -178,7 +179,7 @@ test("the changes page offers pushing and reviewing to an Admin only", () => {
 
 test("the setting panel shows the policies, the baseline, reminders, notes and baseline releases", () => {
   const html = drawer(as("admin"));
-  for (const text of ["Below baseline", "House baseline", "Use this value", "Stage to new policy", "Staged · ready", "Brand new policy", "Renew", "Kept on purpose", "Baseline releases", "Legacy Admin Approval Mode"]) {
+  for (const text of ["Below baseline", "House baseline", "Use this value", "Stage to new policy", "Staged · ready", "Brand new policy", "Renew", "Kept on purpose", "Baseline releases", "Legacy Admin Approval Mode", "Catalog changes", "Option added", "Noticed"]) {
     assert.ok(html.includes(text), text);
   }
   // A Viewer reads all of it and is offered none of the actions.

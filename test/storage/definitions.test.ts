@@ -29,3 +29,17 @@ test("definitionStore: many entries go in together", () => {
   definitionStore.setMany(Array.from({ length: 500 }, (_, i) => [`configurationSettings/many_${i}`, `{"i":${i}}`]));
   assert.equal(definitionStore.get("configurationSettings/many_499", 60_000), '{"i":499}');
 });
+
+test("definitionStore.catalog: the Settings Catalog definitions of the last download only — not one kept since from a policy", async () => {
+  getDb().exec("DELETE FROM definition_cache");
+  assert.equal(definitionStore.catalog!(), undefined, "no download yet");
+  definitionStore.setMany([
+    ["configurationSettings/x", '{"displayName":"X"}'],
+    ["complianceSettings/linux", '{"displayName":"Linux"}'],
+    ["category/c", '"Defender"'],
+    ["catalog", '{"definitions":2}'],
+  ]);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  definitionStore.set("configurationSettings/from_a_policy", '{"displayName":"Newer than the catalog"}');
+  assert.deepEqual(definitionStore.catalog!(), new Map([["x", '{"displayName":"X"}']]));
+});

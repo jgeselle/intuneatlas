@@ -26,6 +26,16 @@ export const definitionStore: DefinitionStore = {
       throw err;
     }
   },
+  catalog() {
+    const db = getDb();
+    const marker = db.prepare("SELECT fetched_at FROM definition_cache WHERE key = 'catalog'").get() as { fetched_at: number } | undefined;
+    if (!marker) return undefined;
+    // A download writes every row with one timestamp; definitions kept later from a policy, or left from an older download, have another.
+    const rows = db
+      .prepare("SELECT key, json FROM definition_cache WHERE key LIKE 'configurationSettings/%' AND fetched_at = ?")
+      .all(marker.fetched_at) as Array<{ key: string; json: string }>;
+    return new Map(rows.map((row) => [row.key.slice("configurationSettings/".length), row.json]));
+  },
   set(key, json) {
     getDb().prepare(UPSERT)
       .run(key, json, Date.now());

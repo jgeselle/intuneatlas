@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { WarningCircle, CheckCircle, MinusCircle } from "@phosphor-icons/react";
 import { DrawerShell } from "./DrawerShell.js";
 import { RemindersSection, type ReminderInput } from "./Reminders.js";
-import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, ValueDisplay, Empty } from "./bits.js";
+import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, ValueDisplay, Empty } from "./bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
 import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting } from "../lib/format.js";
 import { rangeLabel } from "../lib/schema.js";
 import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
-import type { BaselineCheck, BaselineReleaseChange, Change, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
+import type { BaselineCheck, BaselineReleaseChange, Change, NoticedDefinitionChange, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
 import { allows } from "../lib/permissions.js";
 
 type Schemas = Record<string, SettingSchema> | undefined;
@@ -451,6 +451,8 @@ interface SettingDrawerProps {
   entry: SettingIndexEntry;
   /** What baselines' releases changed about it, newest first — it comes with the report. */
   releases?: BaselineReleaseChange[];
+  /** What Microsoft changed about its definition, newest first — it comes with the report. */
+  definitionChanges?: NoticedDefinitionChange[];
   notes: Note[];
   reminders?: Reminder[];
   onAddReminder?: (input: ReminderInput) => Promise<boolean>;
@@ -470,7 +472,7 @@ interface SettingDrawerProps {
   scannedAt: string;
 }
 
-function SettingDrawer({ entry, releases = [], notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt }: SettingDrawerProps) {
+function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, reminders = [], onAddReminder, onCompleteReminder, onSnoozeReminder, onDeleteReminder, onAddNote, onDeleteNote, onClose, changes, groups, onStage, onStageNew, onRevert, viewer, scannedAt }: SettingDrawerProps) {
   // What scans have seen change in this setting — asked for when it is opened, and again after a new
   // scan. A setting no policy has any more (Missing) is asked for under the key it had while one did:
   // its history is how it came to be missing. With nothing recorded, a Missing setting shows no section.
@@ -683,6 +685,7 @@ function SettingDrawer({ entry, releases = [], notes, reminders = [], onAddRemin
       <NotesSection notes={notes} onAdd={onAddNote} onDelete={onDeleteNote} readOnly={!canNote} viewer={viewer} />
 
       <BaselineReleaseList changes={releases} />
+      <DefinitionChangeList changes={definitionChanges} />
       <HistoryList events={history} />
     </DrawerShell>
   );

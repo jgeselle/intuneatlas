@@ -9,6 +9,8 @@ import { runSearch } from "./commands/search.js";
 import { runUi } from "./commands/ui.js";
 import { useDefinitionStore } from "./scan/settingDefinitions.js";
 import { definitionStore } from "./storage/definitions.js";
+import { definitionChanges } from "./knowledge/definitionChanges.js";
+import { recordDefinitionChanges } from "./storage/definitionChanges.js";
 
 // Node tries each address of a host in turn and gives every one only a
 // quarter of a second to connect. Where IPv6 is offered but doesn't work
@@ -21,7 +23,8 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 // What Graph says about Intune's catalog is kept on disk between runs — set here, once, so the
 // scan code itself never reaches for the database (and tests of it never touch one).
-useDefinitionStore(definitionStore);
+// Each time a refresh replaces it, what changed in the catalog is kept as knowledge about those settings.
+useDefinitionStore(definitionStore, (previous, next) => recordDefinitionChanges(definitionChanges(previous, next), new Date().toISOString().slice(0, 10)));
 
 const program = new Command();
 

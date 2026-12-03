@@ -20,7 +20,7 @@ to exist.
 | **Evaluation** | Holds the index against baselines. | [`src/baselines`](./src/baselines) |
 | **Record** | What people and scans attach to a setting: history, notes, reminders, staged changes. | [`src/storage`](./src/storage) |
 | **Action** | Pushes a reviewed change to Intune. The only layer that writes to the tenant, kept apart on purpose. | [`src/push`](./src/push) |
-| **Knowledge** | What the outside world says about a setting, tied to it by its setting ID — today, what each release of a baseline changed about it. | [`src/knowledge`](./src/knowledge) |
+| **Knowledge** | What the outside world says about a setting, tied to it by its setting ID — today, what each release of a baseline changed about it, and what Microsoft changed about its definition in Intune's catalog. | [`src/knowledge`](./src/knowledge) |
 
 Each layer builds on the ones above it. Evaluation reads the Index, never
 Graph; Action writes only what the Record holds as reviewed.

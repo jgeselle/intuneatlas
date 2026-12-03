@@ -93,7 +93,16 @@ export interface DefinitionStore {
   set(key: string, json: string): void;
   /** Many at once — the whole catalog is some 19,000 entries. */
   setMany(entries: Array<[key: string, json: string]>): void;
+  /**
+   * The Settings Catalog definitions of the last catalog download, by
+   * definition id — only those it brought, not ones kept since from a
+   * policy (see primeDefinitions). Undefined when there has been none.
+   */
+  catalog?(): Map<string, string> | undefined;
 }
+
+/** Told the old and the new Settings Catalog definitions, by id, each time a refresh replaces a kept catalog. */
+export type CatalogListener = (previous: ReadonlyMap<string, string>, next: ReadonlyMap<string, string>) => void;
 
 // Microsoft does rename settings and add options, so a kept catalog is replaced after a week.
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -101,6 +110,7 @@ const CATALOG_KEY = "catalog";
 const CATALOG_TIMEOUT_MS = 5 * 60_000;
 
 let store: DefinitionStore | undefined;
+let onCatalogReplaced: CatalogListener | undefined;
 /** The catalog itself when there's no store to keep it in — a one-off run, or a test. */
 let inMemory: Map<string, string> | undefined;
 /** When the catalog this process works from was last known good, and the load in progress if there is one. */
@@ -111,8 +121,9 @@ const resolved = new Map<string, ResolvedDefinition>();
 /** Definitions Graph handed over alongside a policy's settings — see primeDefinitions. */
 const primed = new Map<string, SettingDefinitionResponse>();
 
-export function useDefinitionStore(next: DefinitionStore | undefined): void {
+export function useDefinitionStore(next: DefinitionStore | undefined, onReplaced?: CatalogListener): void {
   store = next;
+  onCatalogReplaced = onReplaced;
   inMemory = undefined;
   readyAt = 0;
   loading = undefined;
@@ -230,6 +241,13 @@ export function loadCatalog(token: string, say: (message: string) => void = () =
         say("Fetching Intune's settings catalog …");
         try {
           const entries = await download(token);
+          // The copy about to be replaced, read before it is: what changed between the two is knowledge.
+          let previous: Map<string, string> | undefined;
+          try {
+            previous = onCatalogReplaced ? store?.catalog?.() : undefined;
+          } catch {
+            previous = undefined;
+          }
           resolved.clear();
           let saved = false;
           try {
@@ -239,6 +257,15 @@ export function loadCatalog(token: string, say: (message: string) => void = () =
             say(`Couldn't save the settings catalog (${firstLine(err)}); it will be fetched again next time.`);
           }
           inMemory = saved ? undefined : new Map(entries);
+          if (previous?.size && onCatalogReplaced) {
+            const prefix = "configurationSettings/";
+            const next = new Map(entries.filter(([key]) => key.startsWith(prefix)).map(([key, json]) => [key.slice(prefix.length), json]));
+            try {
+              onCatalogReplaced(previous, next);
+            } catch (err) {
+              say(`Couldn't record what changed in the settings catalog (${firstLine(err)}).`);
+            }
+          }
         } catch (err) {
           let older = false;
           try {

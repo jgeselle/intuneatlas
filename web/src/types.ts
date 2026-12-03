@@ -8,12 +8,13 @@ import type { SettingIndexEntry, SettingValueNode } from "../../src/scan/types.j
 import type { StagedChange } from "../../src/storage/changes.js";
 import type { HistoryEntry } from "../../src/storage/history.js";
 import type { BaselineReleaseChange } from "../../src/knowledge/baselineReleases.js";
+import type { NoticedDefinitionChange } from "../../src/storage/definitionChanges.js";
 
 export type { AssignmentTarget, BaselineCheck, GroupDirectory, RawSimplePolicy, SettingIndexEntry, SettingIndexSource, SettingIndexState, SettingRecommendation, SettingSchema, SettingValueNode, ValueDifference } from "../../src/scan/types.js";
 export type { Note } from "../../src/storage/notes.js";
 export type { Reminder } from "../../src/storage/reminders.js";
 export type { Role } from "../../src/auth/roles.js";
-export type { BaselinePack, BaselineReleaseChange, HistoryEntry };
+export type { BaselinePack, BaselineReleaseChange, HistoryEntry, NoticedDefinitionChange };
 
 /** Who is signed in, as put into the page. The visible-policy map stays on the server. */
 export type Session = Omit<ViewerIdentity, "visiblePolicies">;
@@ -49,6 +50,7 @@ export interface VerdictPatch {
   baselinePacks: BaselinePack[];
   activeBaselinePacks: string[] | null;
   baselineReleases: Report["baselineReleases"];
+  definitionChanges: Report["definitionChanges"];
   baselineFolder?: string;
 }
 
