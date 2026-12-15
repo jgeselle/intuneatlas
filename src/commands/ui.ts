@@ -1,21 +1,21 @@
-import { readFile } from "node:fs/promises";
 import open from "open";
 import { resolveClientId } from "../auth/index.js";
 import { createWebSessionManager } from "../auth/webSession.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { baselineDirs, loadBaselines, userBaselinesDir } from "../baselines/loader.js";
+import { readReportFile } from "../scan/reportFile.js";
 import { scopeToGroup } from "../scan/scope.js";
 import { addPack, removePack, renamePack } from "../baselines/manage.js";
-import { listBaselinePacks, type BaselinePack } from "../baselines/packs.js";
-import { baselineReleaseChanges, type BaselineReleaseChange } from "../knowledge/baselineReleases.js";
-import { definitionChangesFor, type NoticedDefinitionChange } from "../storage/definitionChanges.js";
+import { listBaselinePacks } from "../baselines/packs.js";
+import { baselineReleaseChanges } from "../knowledge/baselineReleases.js";
+import { definitionChangesFor } from "../storage/definitionChanges.js";
 import type { SettingSchema } from "../scan/types.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport, type ScanReport } from "../scan/report.js";
 import { LOOPBACK_HOSTS, startServer } from "../server/staticServer.js";
-import type { StageChangeRequestBody, UpdateChangeRequestBody } from "../server/types.js";
+import type { HeldReport, StageChangeRequestBody, UpdateChangeRequestBody, ViewerReport } from "../server/types.js";
 import type { ViewerIdentity } from "../auth/webSession.js";
-import { addNote, deleteNote, getAllNotes, getNoteById, type Note } from "../storage/notes.js";
+import { addNote, deleteNote, getAllNotes, getNoteById } from "../storage/notes.js";
 import { fetchVisiblePolicies, restrictToPolicies } from "../scan/visibility.js";
 import { addReminder, completeReminder, deleteReminder, getReminder, listReminders, snoozeReminder } from "../storage/reminders.js";
 import { applyPush } from "../push/apply.js";
@@ -31,7 +31,6 @@ import {
   updateNewPolicyName,
   updateReason,
   updateReviewer,
-  type StagedChange,
 } from "../storage/changes.js";
 import { getScansKept, isScansKept, setScansKept } from "../storage/retention.js";
 import { chosenTenant, tenantIdOf } from "../storage/tenants.js";
@@ -49,21 +48,8 @@ export interface UiOptions {
   version?: string;
 }
 
-/** Raw — settings carry no baseline judgment yet, notes/changes are tenant-wide and shared. */
-type RawEnrichedReport = ScanReport & { notes: Record<string, Note[]>; changes: Record<string, StagedChange> };
-/** What actually gets served — judged for one specific viewer's own active-baseline selection. */
-export type ViewerReport = RawEnrichedReport & {
-  baselinePacks: BaselinePack[];
-  activeBaselinePacks: string[] | null;
-  /** What each baseline's releases changed, by setting definition id — see knowledge/baselineReleases.ts. */
-  baselineReleases: Record<string, BaselineReleaseChange[]>;
-  /** What Microsoft changed about the definitions of the settings shown, by definition id — see knowledge/definitionChanges.ts. */
-  definitionChanges: Record<string, NoticedDefinitionChange[]>;
-  baselineFolder?: string;
-  visibilityError?: string;
-  /** How many of the tenant's scans are kept in full; 0 for all of them (see storage/retention.ts). */
-  scansKept: number;
-};
+// The report as the server holds it, and as a viewer is sent it — see src/server/types.ts.
+export type { ViewerReport };
 
 export async function runUi(options: UiOptions): Promise<void> {
   // The environment variables are for where there is no command line to speak of — a container:
@@ -108,8 +94,8 @@ export async function runUi(options: UiOptions): Promise<void> {
     ...(Number(process.env.INTUNEATLAS_PORT) > 0 ? { startPort: Number(process.env.INTUNEATLAS_PORT) } : {}),
     session,
     onScanRequest: async (graphToken) => enrichReport(await runViewerTriggeredScan(tenantId, graphToken, baselinePath), tenantId),
-    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report as RawEnrichedReport, viewer, tenantId, baselinePath),
-    onScopeReport: (report, groupId) => scopeToGroup(report as RawEnrichedReport, groupId),
+    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report, viewer, tenantId, baselinePath),
+    onScopeReport: (report, groupId) => scopeToGroup(report, groupId),
     onHistoryRequest: (settingKey) => getSettingHistory(tenantId, settingKey),
     onRecentHistory: (query) => ({ events: getRecentHistory(tenantId, query), counts: countRecentHistory(tenantId, query) }),
     // With --baseline the baselines come from a folder of the operator's choosing; that isn't the app's to write to.
@@ -174,16 +160,13 @@ export async function runUi(options: UiOptions): Promise<void> {
   }
 }
 
-function enrichReport(report: ScanReport, tenant: string): RawEnrichedReport {
+function enrichReport(report: ScanReport, tenant: string): HeldReport {
   return { ...report, notes: getAllNotes(tenant), changes: getAllChanges(tenant) };
 }
 
 /** Reads a canned report or the last stored scan — never touches Graph; live scanning only ever happens via a signed-in browser session (see runViewerTriggeredScan). */
 async function resolveStaticReport(options: UiOptions, tenant: string | undefined): Promise<ScanReport | undefined> {
-  if (options.report) {
-    const raw = await readFile(options.report, "utf8");
-    return JSON.parse(raw) as ScanReport;
-  }
+  if (options.report) return readReportFile(options.report);
   // The same tenant the server signs in to — never another tenant's last scan.
   return tenant ? getLatestScan(tenant) : undefined;
 }
@@ -228,21 +211,21 @@ function checkRedirectUri(value: string | undefined): string | undefined {
 }
 
 /** What the report knows of settings' names and labels: the scan's own, and those looked up for the baselines. */
-function schemasOf(report: RawEnrichedReport): Record<string, SettingSchema> {
+function schemasOf(report: HeldReport): Record<string, SettingSchema> {
   const schemas: Record<string, SettingSchema> = { ...report.baselineDefinitions?.schemas };
   for (const entry of report.settings) Object.assign(schemas, entry.schemas);
   return schemas;
 }
 
 /** The report and its notes as far as a viewer's Intune role reaches (see scan/visibility.ts). */
-function narrowForViewer(report: RawEnrichedReport, visible: ReadonlyMap<string, string>): RawEnrichedReport {
+function narrowForViewer(report: HeldReport, visible: ReadonlyMap<string, string>): HeldReport {
   const narrowed = restrictToPolicies(report, visible as ReadonlyMap<string, never>, report.groups);
   const keys = new Set<string>([...narrowed.settings.map((e) => e.key), ...visible.keys()]);
   return { ...narrowed, notes: Object.fromEntries(Object.entries(narrowed.notes).filter(([key]) => keys.has(key))) };
 }
 
 async function evaluateForViewer(
-  report: RawEnrichedReport,
+  report: HeldReport,
   viewer: ViewerIdentity,
   tenant: string,
   baselinePath: string | undefined,

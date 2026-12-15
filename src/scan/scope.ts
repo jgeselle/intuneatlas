@@ -19,7 +19,7 @@ import type { AssignmentTarget } from "./types.js";
  * This is "what is aimed at this group", not "what a device in it ends
  * up with" — a device can be in other groups too.
  */
-export function scopeToGroup(report: ScanReport, groupId: string): ScanReport {
+export function scopeToGroup<R extends ScanReport>(report: R, groupId: string): R {
   const real = report.settings.filter((entry) => entry.state !== "Missing");
   const settings = real
     .map((entry) => {

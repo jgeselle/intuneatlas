@@ -4,7 +4,7 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { resolveAppPath } from "../packagedPaths.js";
 import type { ViewerIdentity } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
-import type { StartServerOptions } from "./types.js";
+import type { HeldReport, StartServerOptions } from "./types.js";
 
 // Lazy, not a top-level constant — cli.ts imports every command module
 // eagerly regardless of which command actually runs, so a top-level
@@ -77,7 +77,7 @@ export function resolveStaticPath(dist: string, requestPath: string): string {
 export async function serveStatic(
   req: IncomingMessage,
   res: ServerResponse,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
   viewer: ViewerIdentity,
   onEvaluateForViewer: StartServerOptions["onEvaluateForViewer"],
   version?: string,

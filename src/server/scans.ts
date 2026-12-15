@@ -3,7 +3,7 @@ import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { BaselineInputError } from "../baselines/manage.js";
 import { logRequestError, sendApiError } from "./http.js";
-import type { StartServerOptions } from "./types.js";
+import type { HeldReport, StartServerOptions } from "./types.js";
 
 /**
  * A scan of a real tenant takes minutes, and the proxies a shared
@@ -49,7 +49,7 @@ export async function handleScanRequest(
   session: WebSessionManager,
   viewer: ViewerIdentity,
   jobs: ReturnType<typeof createScanJobs>,
-  setReport: (report: unknown) => void,
+  setReport: (report: HeldReport) => void,
 ): Promise<void> {
   const json = (status: number, body: unknown) => {
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -79,7 +79,7 @@ export async function handleScanStatus(
   onEvaluateForViewer: StartServerOptions["onEvaluateForViewer"],
   viewer: ViewerIdentity,
   jobs: ReturnType<typeof createScanJobs>,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
 ): Promise<void> {
   const json = (status: number, body: unknown) => {
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -96,7 +96,7 @@ export async function handleScanStatus(
 
   try {
     const raw = getReport();
-    const report = onEvaluateForViewer ? await onEvaluateForViewer(raw, viewer) : raw;
+    const report = raw && onEvaluateForViewer ? await onEvaluateForViewer(raw, viewer) : raw;
     json(200, { job: job.id, status: "done", report });
   } catch (err) {
     sendApiError(res, err);
@@ -138,7 +138,7 @@ export async function handleHistory(
       });
       return json(200, { events: answer.events, counts: answer.counts, next: answer.events.length === limit ? offset + limit : null });
     }
-    const events = (await onHistoryRequest(key)) as Array<{ policyId?: string }>;
+    const events = await onHistoryRequest(key);
     json(200, { events: visible ? events.filter((e) => !e.policyId || visible.has(e.policyId)) : events });
   } catch (err) {
     console.error("[history]", err);
@@ -157,7 +157,7 @@ export async function handleScope(
   onScopeReport: StartServerOptions["onScopeReport"],
   onEvaluateForViewer: StartServerOptions["onEvaluateForViewer"],
   viewer: ViewerIdentity,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
 ): Promise<void> {
   if (!onScopeReport) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -178,7 +178,7 @@ export async function handleScope(
   try {
     const raw = getReport();
     const scoped = raw ? await onScopeReport(raw, group) : null;
-    const judged = (scoped && onEvaluateForViewer ? await onEvaluateForViewer(scoped, viewer) : scoped) as Record<string, unknown> | null;
+    const judged = scoped && onEvaluateForViewer ? await onEvaluateForViewer(scoped, viewer) : scoped;
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(
       JSON.stringify({

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ViewerIdentity } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { readRequestBody, sendApiError } from "./http.js";
+import type { Note } from "../storage/notes.js";
 import type { NoteRequestBody, StartServerOptions } from "./types.js";
 
 export async function handleNoteRequest(
@@ -9,7 +10,7 @@ export async function handleNoteRequest(
   res: ServerResponse,
   onNoteRequest: StartServerOptions["onNoteRequest"],
   viewer: ViewerIdentity,
-  onSaved: (targetKey: string, notes: unknown[]) => void,
+  onSaved: (targetKey: string, notes: Note[]) => void,
 ): Promise<void> {
   if (!onNoteRequest) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -45,7 +46,7 @@ export async function handleDeleteNote(
   onDeleteNote: StartServerOptions["onDeleteNote"],
   getNoteById: StartServerOptions["getNoteById"],
   viewer: ViewerIdentity,
-  onDeleted: (targetKey: string, notes: unknown[]) => void,
+  onDeleted: (targetKey: string, notes: Note[]) => void,
 ): Promise<void> {
   if (!onDeleteNote) {
     res.writeHead(501, { "Content-Type": "application/json" });

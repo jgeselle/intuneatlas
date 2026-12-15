@@ -3,14 +3,15 @@ import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { PushRefused } from "../push/values.js";
 import { readRequestBody, sendApiError } from "./http.js";
-import type { StageChangeRequestBody, StartServerOptions, UpdateChangeRequestBody, WithTargetKey } from "./types.js";
+import type { StagedChange } from "../storage/changes.js";
+import type { HeldReport, StageChangeRequestBody, StartServerOptions, UpdateChangeRequestBody } from "./types.js";
 
 export async function handleStageChange(
   req: IncomingMessage,
   res: ServerResponse,
   onStageChange: StartServerOptions["onStageChange"],
   viewer: ViewerIdentity,
-  onSaved: (change: WithTargetKey) => void,
+  onSaved: (change: StagedChange) => void,
 ): Promise<void> {
   if (!onStageChange) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -57,7 +58,7 @@ export async function handleUpdateChange(
   onUpdateChange: StartServerOptions["onUpdateChange"],
   getChangeById: StartServerOptions["getChangeById"],
   viewer: ViewerIdentity,
-  onSaved: (change: WithTargetKey) => void,
+  onSaved: (change: StagedChange) => void,
 ): Promise<void> {
   if (!onUpdateChange) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -113,9 +114,9 @@ export async function handlePushChange(
   options: StartServerOptions,
   session: WebSessionManager,
   viewer: ViewerIdentity,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
   onClosed: (targetKey: string) => void,
-  setReport: (report: unknown) => void,
+  setReport: (report: HeldReport) => void,
 ): Promise<void> {
   const json = (status: number, body: unknown) => {
     res.writeHead(status, { "Content-Type": "application/json" });

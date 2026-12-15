@@ -9,7 +9,9 @@ import { handleReminders, settingVisible } from "./reminders.js";
 import { createScanJobs, handleHistory, handleScanRequest, handleScanStatus, handleScope } from "./scans.js";
 import { handleSettings } from "./settings.js";
 import { serveStatic } from "./static.js";
-import type { StartServerOptions } from "./types.js";
+import type { StagedChange } from "../storage/changes.js";
+import type { Note } from "../storage/notes.js";
+import type { HeldReport, StartServerOptions } from "./types.js";
 
 export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
@@ -43,26 +45,20 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
     return requestOrigin(req).startsWith("https://");
   }
 
-  function setNotes(targetKey: string, notes: unknown[]): void {
-    if (!currentReport || typeof currentReport !== "object") return;
-    const existing = currentReport as Record<string, unknown>;
-    const existingNotes = (existing.notes as Record<string, unknown[]> | undefined) ?? {};
-    currentReport = { ...existing, notes: { ...existingNotes, [targetKey]: notes } };
+  function setNotes(targetKey: string, notes: Note[]): void {
+    if (!currentReport) return;
+    currentReport = { ...currentReport, notes: { ...currentReport.notes, [targetKey]: notes } };
   }
 
-  function setChange(targetKey: string, change: unknown): void {
-    if (!currentReport || typeof currentReport !== "object") return;
-    const existing = currentReport as Record<string, unknown>;
-    const existingChanges = (existing.changes as Record<string, unknown> | undefined) ?? {};
-    currentReport = { ...existing, changes: { ...existingChanges, [targetKey]: change } };
+  function setChange(targetKey: string, change: StagedChange): void {
+    if (!currentReport) return;
+    currentReport = { ...currentReport, changes: { ...currentReport.changes, [targetKey]: change } };
   }
 
   function removeChange(targetKey: string): void {
-    if (!currentReport || typeof currentReport !== "object") return;
-    const existing = currentReport as Record<string, unknown>;
-    const existingChanges = { ...((existing.changes as Record<string, unknown> | undefined) ?? {}) };
-    delete existingChanges[targetKey];
-    currentReport = { ...existing, changes: existingChanges };
+    if (!currentReport) return;
+    const { [targetKey]: _removed, ...changes } = currentReport.changes;
+    currentReport = { ...currentReport, changes };
   }
 
   const scanJobs = createScanJobs();
@@ -70,10 +66,10 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
   // What each viewer may see, kept a few minutes — a page load makes several requests, each of which
   // needs it. Forgotten whenever there's a new scan: new policies are visible to someone.
   const VISIBILITY_TTL_MS = 10 * 60_000;
-  const visibilityCache = new Map<string, { at: number; scanned: unknown; value: ReadonlyMap<string, string> }>();
+  const visibilityCache = new Map<string, { at: number; scanned: string | undefined; value: ReadonlyMap<string, string> }>();
   async function withVisibility(req: IncomingMessage, viewer: ViewerIdentity): Promise<ViewerIdentity> {
     if (!options.policyVisibility) return viewer;
-    const scanned = (currentReport as { scannedAt?: unknown } | null)?.scannedAt;
+    const scanned = currentReport?.scannedAt;
     const held = visibilityCache.get(viewer.id);
     if (held && held.scanned === scanned && Date.now() - held.at < VISIBILITY_TTL_MS) return { ...viewer, visiblePolicies: held.value };
     try {

@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ViewerIdentity } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { readRequestBody, sendApiError } from "./http.js";
-import type { ReminderStore } from "./types.js";
+import type { Reminder } from "../storage/reminders.js";
+import type { HeldReport, ReminderStore } from "./types.js";
 
 /**
  * Whether a viewer may see a setting at all: one of the policies setting it is one they can see.
@@ -10,10 +11,10 @@ import type { ReminderStore } from "./types.js";
  * shows nothing of the tenant, so anyone may see it. Every setting, where nothing narrows what
  * they see.
  */
-export function settingVisible(report: unknown, viewer: ViewerIdentity, key: string): boolean {
+export function settingVisible(report: HeldReport | null, viewer: ViewerIdentity, key: string): boolean {
   const visible = viewer.visiblePolicies;
   if (!visible) return true;
-  const entry = (report as { settings?: Array<{ key: string; sources: Array<{ policyId: string }> }> } | null)?.settings?.find((e) => e.key === key);
+  const entry = report?.settings.find((e) => e.key === key);
   if (!entry || entry.sources.length === 0) return true;
   return entry.sources.some((s) => visible.has(s.policyId));
 }
@@ -37,7 +38,7 @@ export async function handleReminders(
     res.end(JSON.stringify(body));
   };
   // Every answer is the list again — of the reminders on settings this viewer may see.
-  const listJson = (list: unknown[]) => json(200, (list as Array<{ targetKey: string }>).filter((r) => canSee(r.targetKey)));
+  const listJson = (list: Reminder[]) => json(200, list.filter((r) => canSee(r.targetKey)));
   if (!store) return json(501, { error: "Reminders aren't available from this session." });
   if (!can(viewer.role, "view")) return json(403, { error: "Sign in to view the report." });
 

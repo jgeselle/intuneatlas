@@ -5,8 +5,21 @@ import { appPath } from "../../src/server/auth.js";
 import { baselineVerdicts } from "../../src/server/baselines.js";
 import { fromThisOrigin, isLoopbackHostHeader } from "../../src/server/http.js";
 import { resolveStaticPath } from "../../src/server/static.js";
-import { startServer } from "../../src/server/staticServer.js";
-import type { StartServerOptions } from "../../src/server/types.js";
+import { startServer as startTypedServer } from "../../src/server/staticServer.js";
+import type { ServedReport, StartServerOptions } from "../../src/server/types.js";
+
+/**
+ * These tests stand small objects in for reports, changes and reminders:
+ * the server carries most of what it is given through without reading it,
+ * and what it does read is what each test supplies. So the options are
+ * taken loosely here; the real types are checked where the app builds
+ * them (src/commands/ui.ts).
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Loose<V> = V extends (...args: infer A) => unknown ? (...args: A) => any : V extends object ? Loosely<V> : V;
+type Loosely<T> = { [K in keyof T]?: K extends "report" | "session" ? any : Loose<NonNullable<T[K]>> };
+const startServer = startTypedServer as (options: Loosely<StartServerOptions>) => ReturnType<typeof startTypedServer>;
+/* eslint-enable @typescript-eslint/no-explicit-any */
 import type { ViewerIdentity, WebSessionManager } from "../../src/auth/webSession.js";
 
 // ------------------------------------------------------------------------
@@ -192,7 +205,7 @@ test("baselineVerdicts: real settings are reduced to their verdict, Missing entr
       { key: "uncovered::c", name: "C", state: "Missing", recs: [{ ruleId: "m" }], checks: [] },
     ],
   };
-  assert.deepEqual(baselineVerdicts(report), {
+  assert.deepEqual(baselineVerdicts(report as unknown as ServedReport), {
     verdicts: {
       "a::w": { state: "Differs from baseline", recs: [{ ruleId: "r" }], checks: [{ ruleId: "r" }] },
       "b::w": { state: "Not checked", recs: [], checks: [] },
@@ -377,7 +390,7 @@ test("/api/scope: narrows the report to a group and judges it for the viewer", a
 async function pushAs(
   port: number,
   role: Role,
-  options: { writeToken?: string; onPushChange?: StartServerOptions["onPushChange"]; report?: unknown },
+  options: { writeToken?: string; onPushChange?: Loosely<StartServerOptions>["onPushChange"]; report?: unknown },
 ): Promise<{ status: number; body: Record<string, unknown>; reportAfter: () => Promise<Record<string, unknown>> }> {
   const identity: ViewerIdentity = { id: "oid", name: "Alex", email: "a@x.com", role };
   const session = mockSession({ getSession: async () => identity, getWriteToken: async () => options.writeToken });

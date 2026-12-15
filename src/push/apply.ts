@@ -28,16 +28,15 @@ interface PushableReport {
  * leave the page showing the old one. A new policy isn't added to the
  * report: only a scan reads what Intune made of it.
  */
-export async function applyPush(
+export async function applyPush<R extends PushableReport>(
   id: number,
   writeToken: string,
   viewer: ViewerIdentity,
-  report: unknown,
+  current: R | null,
   tenant: string,
-): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: unknown }> {
+): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: R }> {
   const change = getChangeById(tenant, id);
   if (!change) throw new PushRefused("This change is no longer staged.");
-  const current = report as PushableReport | null;
 
   if (change.targetKind !== "new") {
     const item = pushable(change, current);
@@ -103,7 +102,7 @@ function close(change: StagedChange, policyId: string, viewer: ViewerIdentity, t
 }
 
 /** The report with the policy's value as it now is in the tenant — or, `node` undefined, without that policy setting it at all. */
-function withPushedValue(report: PushableReport, change: StagedChange, node: SettingValueNode | undefined): PushableReport {
+function withPushedValue<R extends PushableReport>(report: R, change: StagedChange, node: SettingValueNode | undefined): R {
   return {
     ...report,
     settings: report.settings

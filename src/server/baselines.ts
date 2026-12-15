@@ -3,7 +3,8 @@ import type { ViewerIdentity } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { BaselineInputError, type AddPackInput } from "../baselines/manage.js";
 import { MAX_REQUEST_BODY_BYTES, readRequestBody, sendApiError } from "./http.js";
-import type { StartServerOptions } from "./types.js";
+import type { SettingIndexEntry } from "../scan/types.js";
+import type { HeldReport, ServedReport, StartServerOptions } from "./types.js";
 
 export async function handleSetBaselineSelection(
   req: IncomingMessage,
@@ -11,7 +12,7 @@ export async function handleSetBaselineSelection(
   onSetBaselineSelection: StartServerOptions["onSetBaselineSelection"],
   onEvaluateForViewer: StartServerOptions["onEvaluateForViewer"],
   viewer: ViewerIdentity,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
 ): Promise<void> {
   if (!onSetBaselineSelection || !onEvaluateForViewer) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -55,7 +56,7 @@ export async function handleManageBaselines(
   baselines: StartServerOptions["baselines"],
   onEvaluateForViewer: StartServerOptions["onEvaluateForViewer"],
   viewer: ViewerIdentity,
-  getReport: () => unknown,
+  getReport: () => HeldReport | null,
 ): Promise<void> {
   if (!baselines || !onEvaluateForViewer) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -98,18 +99,9 @@ export async function handleManageBaselines(
  * definitions shown. Sending this instead of the whole report again
  * keeps a baseline toggle to a fraction of the size.
  */
-export function baselineVerdicts(report: unknown): unknown {
-  const r = report as {
-    settings: Array<{ key: string; state: string; recs: unknown; checks?: unknown }>;
-    belowBaselineCount: number;
-    baselinePacks?: unknown;
-    activeBaselinePacks?: unknown;
-    baselineReleases?: unknown;
-    definitionChanges?: unknown;
-    baselineFolder?: unknown;
-  };
-  const verdicts: Record<string, { state: string; recs: unknown; checks: unknown }> = {};
-  const missing: unknown[] = [];
+export function baselineVerdicts(r: ServedReport) {
+  const verdicts: Record<string, Pick<SettingIndexEntry, "state" | "recs"> & { checks: NonNullable<SettingIndexEntry["checks"]> }> = {};
+  const missing: SettingIndexEntry[] = [];
   for (const entry of r.settings) {
     if (entry.state === "Missing") missing.push(entry);
     else verdicts[entry.key] = { state: entry.state, recs: entry.recs, checks: entry.checks ?? [] };

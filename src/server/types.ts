@@ -1,5 +1,37 @@
 import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
 import type { AddPackInput } from "../baselines/manage.js";
+import type { BaselinePack } from "../baselines/packs.js";
+import type { BaselineReleaseChange } from "../knowledge/baselineReleases.js";
+import type { ScanReport } from "../scan/report.js";
+import type { StagedChange } from "../storage/changes.js";
+import type { NoticedDefinitionChange } from "../storage/definitionChanges.js";
+import type { HistoryEntry } from "../storage/history.js";
+import type { Note } from "../storage/notes.js";
+import type { Reminder } from "../storage/reminders.js";
+
+/**
+ * The report the server holds, one for everyone: a scan as it was made —
+ * no baseline judgment yet — with the tenant's notes and staged changes,
+ * which are shared.
+ */
+export type HeldReport = ScanReport & { notes: Record<string, Note[]>; changes: Record<string, StagedChange> };
+
+/** What one viewer is sent: the held report narrowed to what they may see and judged against the baselines they have active. */
+export type ViewerReport = HeldReport & {
+  baselinePacks: BaselinePack[];
+  activeBaselinePacks: string[] | null;
+  /** What each baseline's releases changed, by setting definition id — see knowledge/baselineReleases.ts. */
+  baselineReleases: Record<string, BaselineReleaseChange[]>;
+  /** What Microsoft changed about the definitions of the settings shown, by definition id — see knowledge/definitionChanges.ts. */
+  definitionChanges: Record<string, NoticedDefinitionChange[]>;
+  baselineFolder?: string;
+  visibilityError?: string;
+  /** How many of the tenant's scans are kept in full; 0 for all of them (see storage/retention.ts). */
+  scansKept: number;
+};
+
+/** What a page is sent: judged for its viewer where the server was given a way to judge, the held report as it is otherwise. */
+export type ServedReport = HeldReport & Partial<Omit<ViewerReport, keyof HeldReport>>;
 
 export interface NoteRequestBody {
   targetKey: string;
@@ -28,13 +60,9 @@ export interface UpdateChangeRequestBody {
   policyName?: string;
 }
 
-export interface WithTargetKey {
-  targetKey: string;
-}
-
 export interface StartServerOptions {
   /** null means "nothing scanned yet" — the UI shows its connect screen. */
-  report: unknown | null;
+  report: HeldReport | null;
   /** The app's own version, shown in the UI — so a hosted instance can be told apart from the code it is supposed to run. */
   version?: string;
   startPort?: number;
@@ -57,11 +85,11 @@ export interface StartServerOptions {
    */
   session: WebSessionManager;
   /** Backs the browser's "scan now" action — the token comes from the caller's own session, there's nothing else to pass in. */
-  onScanRequest?: (graphToken: string) => Promise<unknown>;
+  onScanRequest?: (graphToken: string) => Promise<HeldReport>;
   /** Backs the note-adding UI; returns the updated note list for that key. */
-  onNoteRequest?: (body: NoteRequestBody, viewer: ViewerIdentity) => unknown[];
+  onNoteRequest?: (body: NoteRequestBody, viewer: ViewerIdentity) => Note[];
   /** Deletes a note; returns its targetKey and the remaining notes for that key, or undefined if it didn't exist. */
-  onDeleteNote?: (id: number) => { targetKey: string; notes: unknown[] } | undefined;
+  onDeleteNote?: (id: number) => { targetKey: string; notes: Note[] } | undefined;
   /** Looks up who wrote a note, for the deleteNote ownership check — undefined if the id doesn't exist. */
   getNoteById?: (id: number) => { authorId: string } | undefined;
   /** Reminders on settings (see storage/reminders.ts) — absent where they can't be kept. */
@@ -73,9 +101,9 @@ export interface StartServerOptions {
    */
   policyVisibility?: (graphToken: string) => Promise<ReadonlyMap<string, string>>;
   /** Stages a change; must return the created record including its targetKey. */
-  onStageChange?: (body: StageChangeRequestBody, viewer: ViewerIdentity) => WithTargetKey;
+  onStageChange?: (body: StageChangeRequestBody, viewer: ViewerIdentity) => StagedChange;
   /** Updates reason/reviewer on a staged change; must return the updated record including its targetKey. */
-  onUpdateChange?: (id: number, body: UpdateChangeRequestBody, viewer: ViewerIdentity) => WithTargetKey;
+  onUpdateChange?: (id: number, body: UpdateChangeRequestBody, viewer: ViewerIdentity) => StagedChange;
   /** Reverts a staged change; returns the targetKey that was removed, or undefined if it didn't exist. */
   onRevertChange?: (id: number) => string | undefined;
   /**
@@ -90,8 +118,8 @@ export interface StartServerOptions {
     id: number,
     writeToken: string,
     viewer: ViewerIdentity,
-    report: unknown,
-  ) => Promise<{ closed: Array<{ targetKey: string }>; policyName: string; created: boolean; report?: unknown }>;
+    report: HeldReport | null,
+  ) => Promise<{ closed: Array<{ targetKey: string }>; policyName: string; created: boolean; report?: HeldReport }>;
   /** Looks up who staged a change, for the editChange/revertChange ownership check — undefined if the id doesn't exist. */
   getChangeById?: (id: number) => { stagedBy: string } | undefined;
   /**
@@ -102,7 +130,7 @@ export interface StartServerOptions {
    * changes) — never stored back, so the same held report can be judged
    * differently per viewer without ever needing a rescan.
    */
-  onEvaluateForViewer?: (report: unknown, viewer: ViewerIdentity) => Promise<unknown>;
+  onEvaluateForViewer?: (report: HeldReport, viewer: ViewerIdentity) => Promise<ViewerReport>;
   /** Persists which baseline packs are active for this viewer — null means "every pack", the default before anyone customizes it. */
   onSetBaselineSelection?: (viewerId: string, packs: string[] | null) => void;
   /**
@@ -116,9 +144,9 @@ export interface StartServerOptions {
    * scopeToGroup). The server then judges it for the viewer like any
    * report. Throws BaselineInputError for a group the scan doesn't know.
    */
-  onScopeReport?: (report: unknown, groupId: string) => unknown | Promise<unknown>;
+  onScopeReport?: (report: HeldReport, groupId: string) => HeldReport | Promise<HeldReport>;
   /** One setting's history — what scans have seen change in it — newest first. Asked for when a setting is opened, not sent with the report. */
-  onHistoryRequest?: (settingKey: string) => unknown[] | Promise<unknown[]>;
+  onHistoryRequest?: (settingKey: string) => HistoryEntry[] | Promise<HistoryEntry[]>;
   /**
    * Every setting's history in one list, newest first — the log on the Changes page — a page at a
    * time, narrowed by kind, words and the policies the viewer may see; with the counts per kind.
@@ -144,15 +172,15 @@ export interface RecentHistoryQuery {
   policyIds?: string[];
 }
 export interface RecentHistoryAnswer {
-  events: unknown[];
+  events: Array<HistoryEntry & { settingKey: string; settingName: string }>;
   counts: { pushed: number; seen: number };
 }
 
 export interface ReminderStore {
-  list(): unknown[];
+  list(): Reminder[];
   get(id: number): { createdById: string; targetKey?: string } | undefined;
-  add(input: { targetKey: string; targetName: string; note: string; dueOn: string; repeatMonths: number | null }, viewer: ViewerIdentity): unknown[];
-  complete(id: number): unknown[];
-  snooze(id: number): unknown[];
-  remove(id: number): unknown[];
+  add(input: { targetKey: string; targetName: string; note: string; dueOn: string; repeatMonths: number | null }, viewer: ViewerIdentity): Reminder[];
+  complete(id: number): Reminder[];
+  snooze(id: number): Reminder[];
+  remove(id: number): Reminder[];
 }
