@@ -128,6 +128,14 @@ export function getDb(): DatabaseSync {
       value TEXT NOT NULL
     );
 
+    -- What each setting is called, as the latest scan to have it named it. The history names its
+    -- settings from here, so that it doesn't need the scans themselves, which aren't kept for ever
+    -- (see retention.ts) — and a setting no policy has any more still has its name.
+    CREATE TABLE IF NOT EXISTS setting_names (
+      key TEXT PRIMARY KEY,
+      name TEXT NOT NULL
+    );
+
     -- Intune's own catalog as Graph described it (setting definitions,
     -- categories) — the same for every tenant, kept so a scan doesn't ask
     -- for it all again. Safe to empty at any time.
@@ -189,6 +197,11 @@ export function getDb(): DatabaseSync {
  * this graduates into something more formal.
  */
 function migrate(db: DatabaseSync): void {
+  // setting_names, on a database that has scans from before it existed: each setting's name from the latest scan to have it.
+  if (!db.prepare(`SELECT 1 FROM setting_names LIMIT 1`).get()) {
+    db.exec(`INSERT OR REPLACE INTO setting_names (key, name) SELECT key, name FROM settings_snapshot ORDER BY scan_id, id`);
+  }
+
   // setting_history's columns for pushed changes — on a database that got the table before they existed.
   const historyColumns = db.prepare(`PRAGMA table_info(setting_history)`).all() as Array<{ name: string }>;
   for (const column of ["staged_by_name", "reviewed_by", "confirmed_at"]) {

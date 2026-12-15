@@ -33,6 +33,7 @@ import {
   updateReviewer,
   type StagedChange,
 } from "../storage/changes.js";
+import { getScansKept, isScansKept, setScansKept } from "../storage/retention.js";
 import { chosenTenant, tenantIdOf } from "../storage/tenants.js";
 
 export interface UiOptions {
@@ -60,6 +61,8 @@ export type ViewerReport = RawEnrichedReport & {
   definitionChanges: Record<string, NoticedDefinitionChange[]>;
   baselineFolder?: string;
   visibilityError?: string;
+  /** How many of the tenant's scans are kept in full; 0 for all of them (see storage/retention.ts). */
+  scansKept: number;
 };
 
 export async function runUi(options: UiOptions): Promise<void> {
@@ -119,6 +122,7 @@ export async function runUi(options: UiOptions): Promise<void> {
             remove: (pack) => removePack(userBaselinesDir(tenantId), pack),
           },
         }),
+    settings: { isScansKept, setScansKept: (kept) => setScansKept(tenantId, kept) },
     onSetBaselineSelection: (viewerId, packs) => {
       if (packs === null) clearSelectedPacks(viewerId);
       else setSelectedPacks(viewerId, packs);
@@ -271,5 +275,6 @@ async function evaluateForViewer(
         ? { visibilityError: "Your Intune role doesn't let you see any policies in this tenant, so there's nothing to show here." }
         : {}),
     ...(baselinePath ? {} : { baselineFolder: userBaselinesDir(tenant) }),
+    scansKept: getScansKept(tenant),
   };
 }

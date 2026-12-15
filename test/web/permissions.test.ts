@@ -14,8 +14,8 @@ function table(decide: (viewer: Session, ownerId: string) => boolean): Record<st
 
 test("what each person is offered across the app", () => {
   const expected: Record<Role, Record<string, boolean>> = {
-    member: { note: true, stage: true, scan: true, push: true, manageBaselines: false },
-    admin: { note: true, stage: true, scan: true, push: true, manageBaselines: true },
+    member: { note: true, stage: true, scan: true, push: true, manageBaselines: false, configure: false },
+    admin: { note: true, stage: true, scan: true, push: true, manageBaselines: true, configure: true },
   };
   for (const role of ROLES) {
     for (const [capability, allowed] of Object.entries(expected[role])) {
@@ -23,7 +23,7 @@ test("what each person is offered across the app", () => {
     }
   }
   // Nobody signed in (the UI on its own, under vite dev) is offered nothing.
-  for (const capability of ["view", "note", "stage", "scan", "push", "manageBaselines"] as const) assert.equal(allows(null, capability), false, capability);
+  for (const capability of ["view", "note", "stage", "scan", "push", "manageBaselines", "configure"] as const) assert.equal(allows(null, capability), false, capability);
 });
 
 test("editing, reverting and deleting: your own, or anything as an admin", () => {

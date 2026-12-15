@@ -1,5 +1,6 @@
 import { getDb } from "./db.js";
 import { ensureHistoryBackfilled, recordHistoryForScan } from "./history.js";
+import { pruneScans } from "./retention.js";
 import type { ScanReport } from "../scan/report.js";
 import type { RawSimplePolicy, SettingSchema } from "../scan/types.js";
 import { normalizeState } from "../scan/states.js";
@@ -70,7 +71,9 @@ export function recordScan(report: ScanReport): void {
       INSERT INTO settings_snapshot (scan_id, key, name, csp_path, category, platform, state, conflict, values_json, sources_json, recs_json, definition_json)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
+    const nameSetting = db.prepare(`INSERT INTO setting_names (key, name) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name`);
     for (const e of report.settings) {
+      nameSetting.run(e.key, e.name);
       insertSetting.run(
         scanId,
         e.key,
@@ -104,6 +107,9 @@ export function recordScan(report: ScanReport): void {
       { id: scanId, tenant: report.tenant, scannedAt: report.scannedAt },
       report.settings.filter((e) => e.state !== "Missing"),
     );
+
+    // With its history written, the scan this one was compared with is no longer needed for anything.
+    pruneScans(db, report.tenant);
 
     db.exec("COMMIT");
   } catch (err) {

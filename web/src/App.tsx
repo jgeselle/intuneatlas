@@ -10,6 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { ConnectScreen } from "./ConnectScreen.js";
 import { SyncControl } from "./components/SyncControl.js";
+import { ScanSettings } from "./components/ScanSettings.js";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { SettingDrawer } from "./components/SettingDrawer.js";
 import { SimplePolicyDrawer } from "./components/SimplePolicyDrawer.js";
@@ -176,6 +177,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
   }, [historyStamp]);
   const canNote = allows(session, "note");
   const canScan = allows(session, "scan");
+  const canConfigure = allows(session, "configure");
   const dueReminders = reminders.filter((r) => isDue(r)).length;
   const [toast, setToast] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -394,6 +396,21 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
     setToast(msg);
     window.setTimeout(() => setToast(null), 2600);
   };
+
+  // How many scans are kept — the app's one setting, the same for everyone on the tenant.
+  const [scansKept, setScansKept] = useState(initialReport.scansKept);
+  async function saveScansKept(kept: number): Promise<boolean> {
+    try {
+      const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scansKept: kept }) });
+      const body = (await res.json()) as { scansKept?: number } & ApiError;
+      if (!res.ok || body.scansKept === undefined) throw new Error(body.error || "Couldn't save the setting");
+      setScansKept(body.scansKept);
+      return true;
+    } catch (err) {
+      flash((err as Error).message);
+      return false;
+    }
+  }
 
   async function resync() {
     if (syncing) return;
@@ -687,6 +704,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
             <div className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
               <ReminderBell reminders={reminders} canEdit={canNote} onOpen={(key) => setOpen({ type: "setting", key })} onDone={completeReminder} onSnooze={snoozeReminder} placement="bar" />
               <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} compact />
+              {canConfigure && <ScanSettings scansKept={scansKept} onChange={saveScansKept} />}
               <AccountMenu session={session} tenant={report.tenantName || report.tenant} />
             </div>
           )}
@@ -749,7 +767,16 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
             <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} compact />
           </div>
           <div className={railCollapsed && !syncFullShown ? "hidden" : ""}>
-            <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} statusVisible={syncStatusVisible} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} />
+            <SyncControl
+              syncing={syncing}
+              syncedAgo={syncedAgo}
+              onSync={resync}
+              statusVisible={syncStatusVisible}
+              canSync={canScan}
+              unreadable={report.unreadable}
+              notScanned={report.notScanned}
+              beside={canConfigure ? <ScanSettings scansKept={scansKept} onChange={saveScansKept} up onOpenChange={pinRailWhileOpen} /> : undefined}
+            />
           </div>
           {session && (
             <div className="mt-3 border-t border-teal-800 pt-3">

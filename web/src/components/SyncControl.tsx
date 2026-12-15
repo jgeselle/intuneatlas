@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ArrowsClockwise } from "@phosphor-icons/react";
 import { sinceLabel } from "../lib/format.js";
 
@@ -13,6 +14,8 @@ interface SyncControlProps {
   unreadable?: string[];
   /** Policies the scan doesn't read at all, counted (see src/scan/notScanned.ts). */
   notScanned?: { intents?: number; administrativeTemplates?: number; otherProfiles?: number };
+  /** Sits beside "Sync now", at its right: the settings button. */
+  beside?: ReactNode;
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -39,7 +42,7 @@ function notReadLabel(kinds: string[], notScanned: NonNullable<SyncControlProps[
   return "Not read: " + (labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0]);
 }
 
-function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [], notScanned = {} }: SyncControlProps) {
+function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [], notScanned = {}, beside }: SyncControlProps) {
   const dot = syncing ? "animate-pulse bg-teal-300" : syncedAgo >= 60 ? "bg-amber-400" : "bg-teal-400";
   const disabled = syncing || !canSync;
   const deniedTitle = "Sign in to scan the tenant.";
@@ -67,15 +70,18 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
         <span className="min-w-0 truncate text-xs text-teal-300">{syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo)}</span>
       </div>
       {notRead && !syncing && <div className={"mt-1 px-1 text-xs text-amber-300 transition-opacity duration-200 " + (statusVisible ? "opacity-100" : "opacity-0")}>{notRead}</div>}
-      <button
-        onClick={onSync}
-        disabled={disabled}
-        title={!canSync ? deniedTitle : undefined}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-teal-50 ring-1 ring-inset ring-teal-700 hover:bg-teal-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300 disabled:text-teal-400"
-      >
-        <ArrowsClockwise weight="bold" className={"h-3.5 w-3.5 shrink-0 " + (syncing ? "animate-spin" : "")} />
-        {syncing ? "Syncing" : "Sync now"}
-      </button>
+      <div className="mt-2 flex items-center gap-1.5">
+        <button
+          onClick={onSync}
+          disabled={disabled}
+          title={!canSync ? deniedTitle : undefined}
+          className="flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-teal-50 ring-1 ring-inset ring-teal-700 hover:bg-teal-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300 disabled:text-teal-400"
+        >
+          <ArrowsClockwise weight="bold" className={"h-3.5 w-3.5 shrink-0 " + (syncing ? "animate-spin" : "")} />
+          {syncing ? "Syncing" : "Sync now"}
+        </button>
+        {beside}
+      </div>
     </div>
   );
 }

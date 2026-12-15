@@ -7,6 +7,7 @@ import { fromThisOrigin, isLoopbackHostHeader, logRequestError, READ_METHODS } f
 import { handleDeleteNote, handleNoteRequest } from "./notes.js";
 import { handleReminders, settingVisible } from "./reminders.js";
 import { createScanJobs, handleHistory, handleScanRequest, handleScanStatus, handleScope } from "./scans.js";
+import { handleSettings } from "./settings.js";
 import { serveStatic } from "./static.js";
 import type { StartServerOptions } from "./types.js";
 
@@ -180,6 +181,11 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
           viewer,
           () => currentReport,
         );
+        return;
+      }
+
+      if (req.method === "PUT" && req.url === "/api/settings") {
+        await handleSettings(req, res, options.settings, viewer);
         return;
       }
 

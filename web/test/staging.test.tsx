@@ -358,6 +358,7 @@ const report: Report = {
   activeBaselinePacks: null,
   baselineReleases: {},
   definitionChanges: {},
+  scansKept: 10,
 };
 
 interface Sent {
@@ -367,17 +368,17 @@ interface Sent {
 }
 
 /** The app with the setting's panel open, and a server that answers as `changes` says. */
-async function openApp(changes: (sent: Sent) => { status: number; body: unknown }) {
+async function openApp(changes: (sent: Sent) => { status: number; body: unknown }, viewer: Session = as("admin")) {
   const sent: Sent[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request: Sent = { method: init?.method ?? "GET", path: String(input), ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) as Record<string, unknown> } : {}) };
-    const answer = request.path.startsWith("/api/changes")
+    const answer = request.path.startsWith("/api/changes") || request.path === "/api/settings"
       ? (sent.push(request), changes(request))
       : { status: 200, body: request.path.startsWith("/api/reminders") ? { reminders: [] } : { events: [] } };
     return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "Content-Type": "application/json" } });
   }) as typeof fetch;
   visit("/?page=settings&setting=" + encodeURIComponent(entry.key));
-  const app = await mount(<App initialReport={report} session={as("admin")} />);
+  const app = await mount(<App initialReport={report} session={viewer} />);
   await settle();
   const panel = app.container.querySelector<HTMLElement>('[role="dialog"]');
   assert.ok(panel, "the address opens the setting's panel");
@@ -466,5 +467,55 @@ test("in the app: a change the server turns down is not shown as staged, and its
   assert.doesNotMatch(textOf(card(panel, "Workstations")), /Staged/);
   // What was typed is still there to try again.
   assert.equal(levelField(card(panel, "Workstations")).value, "7");
+  await unmount();
+});
+
+// ------------------------------------------------------------------------
+// The settings button beside "Sync now"
+// ------------------------------------------------------------------------
+
+/** The settings panels in the page — one beside "Sync now" in the sidebar, one in the narrow layout's top bar. */
+const settingsPanels = () => [...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"]')];
+
+test("in the app: an admin chooses how many scans are kept, and the choice is sent and shown", async () => {
+  const { container, sent, unmount } = await openApp((request) => ({ status: 200, body: { scansKept: request.body?.scansKept } }));
+  const openers = buttons(container, "Settings");
+  assert.equal(openers.length, 2, "beside Sync now, and in the top bar of the narrow layout");
+  await click(openers[0]);
+
+  const panel = settingsPanels().find((p) => p.getAttribute("aria-hidden") === "false")!;
+  const chosen = () => [...panel.querySelectorAll('[role="radio"]')].filter((r) => r.getAttribute("aria-checked") === "true").map(textOf);
+  assert.deepEqual([...panel.querySelectorAll('[role="radio"]')].map(textOf), ["5", "10", "30", "All"]);
+  assert.deepEqual(chosen(), ["10"]);
+  assert.match(textOf(panel), /The last 10 scans are kept in full\..*can't be undone\. The history of changes is kept either way\./);
+
+  await click(button(panel, "30"));
+  await settle();
+  assert.deepEqual(sent, [{ method: "PUT", path: "/api/settings", body: { scansKept: 30 } }]);
+  assert.deepEqual(chosen(), ["30"]);
+
+  await click(button(panel, "All"));
+  await settle();
+  assert.deepEqual(sent[1].body, { scansKept: 0 });
+  assert.match(textOf(panel), /Every scan is kept in full\. The history of changes is kept either way\./);
+  await unmount();
+});
+
+test("in the app: a choice the server turns down stays as it was, and its reason is shown", async () => {
+  const { container, unmount } = await openApp(() => ({ status: 403, body: { error: "Only an Intune or Global Administrator can change how many scans are kept." } }));
+  await click(buttons(container, "Settings")[0]);
+  const panel = settingsPanels().find((p) => p.getAttribute("aria-hidden") === "false")!;
+  await click(button(panel, "5"));
+  await settle();
+
+  assert.equal(panel.querySelector('[role="radio"][aria-checked="true"]')?.textContent, "10");
+  assert.match(textOf(container), /Only an Intune or Global Administrator can change how many scans are kept\./);
+  await unmount();
+});
+
+test("in the app: someone who isn't an admin has no settings button", async () => {
+  const { container, unmount } = await openApp(() => ({ status: 200, body: {} }), as("member"));
+  assert.equal(buttons(container, "Settings").length, 0);
+  assert.equal(buttons(container, "Sync now").length, 1);
   await unmount();
 });

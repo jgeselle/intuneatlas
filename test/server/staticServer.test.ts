@@ -937,3 +937,60 @@ test("catch-all: a missing page is 404, but the server's own failure answers 500
     server.close();
   }
 });
+
+// ------------------------------------------------------------------------
+// /api/settings — how many scans are kept: an admin's to change
+// ------------------------------------------------------------------------
+
+test("settings: an admin sets how many scans are kept; a member can't, and nonsense is refused", async () => {
+  const port = 18894;
+  let identity: ViewerIdentity = { id: "oid", name: "Alex", email: "a@x.com", role: "member" };
+  const saved: number[] = [];
+  const { server } = await startServer({
+    report: null,
+    host: "127.0.0.1",
+    startPort: port,
+    session: mockSession({ getSession: async () => identity }),
+    settings: {
+      isScansKept: (value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0,
+      setScansKept: (kept) => {
+        saved.push(kept);
+        return kept;
+      },
+    },
+  });
+  const put = async (body: unknown) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  try {
+    const refused = await put({ scansKept: 5 });
+    assert.equal(refused.status, 403);
+    assert.match(String(refused.body.error), /Intune or Global Administrator/);
+    assert.deepEqual(saved, []);
+
+    identity = { ...identity, role: "admin" };
+    assert.deepEqual(await put({ scansKept: 5 }), { status: 200, body: { scansKept: 5 } });
+    assert.deepEqual(await put({ scansKept: 0 }), { status: 200, body: { scansKept: 0 } });
+    for (const bad of [{ scansKept: "5" }, { scansKept: 2.5 }, { scansKept: -1 }, {}]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+    assert.deepEqual(saved, [5, 0]);
+  } finally {
+    server.close();
+  }
+});
+
+test("settings: unavailable (501) where the server has nowhere to keep them", async () => {
+  const port = 18895;
+  const { server } = await startServer({
+    report: null,
+    host: "127.0.0.1",
+    startPort: port,
+    session: mockSession({ getSession: async () => ({ id: "oid", name: "Alex", email: "a@x.com", role: "admin" }) }),
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" });
+    assert.equal(res.status, 501);
+  } finally {
+    server.close();
+  }
+});

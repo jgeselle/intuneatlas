@@ -33,6 +33,8 @@ test("can: anyone signed in views, notes, stages, scans, reviews and pushes — 
 test("can: managing baselines takes an admin", () => {
   assert.equal(can("admin", "manageBaselines"), true);
   assert.equal(can("member", "manageBaselines"), false);
+  assert.equal(can("admin", "configure"), true);
+  assert.equal(can("member", "configure"), false);
 });
 
 test("can: a member edits, reverts and deletes only what they made; an admin anyone's", () => {

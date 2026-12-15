@@ -3,8 +3,8 @@
  * what a person sees, and what a push of theirs may change, is decided by
  * their Intune role, which Graph enforces with their own token. The one
  * thing Intune can't decide is what lives only on the machine running
- * IntuneAtlas — the baseline packs — and, with that, tidying up after
- * other people. That takes a tenant-wide admin: an Entra Intune
+ * IntuneAtlas — the baseline packs, and the app's own settings (how many
+ * scans it keeps) — and, with that, tidying up after other people. That takes a tenant-wide admin: an Entra Intune
  * Administrator or Global Administrator.
  *
  * - "member": anyone signed in to the tenant.
@@ -12,7 +12,7 @@
  */
 export type Role = "member" | "admin";
 
-export type Capability = "view" | "note" | "stage" | "editChange" | "revertChange" | "deleteNote" | "scan" | "manageBaselines" | "push";
+export type Capability = "view" | "note" | "stage" | "editChange" | "revertChange" | "deleteNote" | "scan" | "manageBaselines" | "configure" | "push";
 
 const MEMBER: ReadonlySet<Capability> = new Set(["view", "note", "stage", "editChange", "revertChange", "deleteNote", "scan", "push"]);
 

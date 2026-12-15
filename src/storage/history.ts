@@ -156,8 +156,9 @@ export function recordHistoryForScan(db: DatabaseSync, scan: { id: number | bigi
 
 /**
  * Once per database: builds the history that scans stored before this
- * existed already imply, by walking each tenant's scans in order. Every
- * scan is kept in full, so nothing is lost by having started late.
+ * existed already imply, by walking each tenant's scans in order. It runs
+ * before the first scan this build stores, so before any scan is emptied
+ * (see retention.ts): nothing is lost by having started late.
  */
 export function ensureHistoryBackfilled(): void {
   const db = getDb();
@@ -253,7 +254,7 @@ function narrowed(tenant: string, query: HistoryQuery): { sql: string; params: A
   }
   return {
     sql: `WITH h AS (
-            SELECT h.*, (SELECT s.name FROM settings_snapshot s WHERE s.key = h.setting_key ORDER BY s.scan_id DESC LIMIT 1) AS setting_name
+            SELECT h.*, (SELECT n.name FROM setting_names n WHERE n.key = h.setting_key) AS setting_name
             FROM setting_history h WHERE h.tenant = ?
           )
           SELECT * FROM h WHERE ${where.join(" AND ")}`,

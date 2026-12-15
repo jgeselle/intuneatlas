@@ -124,6 +124,11 @@ export interface StartServerOptions {
    * time, narrowed by kind, words and the policies the viewer may see; with the counts per kind.
    */
   onRecentHistory?: (query: RecentHistoryQuery) => RecentHistoryAnswer | Promise<RecentHistoryAnswer>;
+  /** The app's own settings for the tenant (see storage/retention.ts) — absent where there is nowhere to keep them. */
+  settings?: {
+    isScansKept: (value: unknown) => value is number;
+    setScansKept: (kept: number) => number;
+  };
   baselines?: {
     add: (input: AddPackInput) => Promise<string>;
     rename: (pack: string, name: string) => Promise<void>;
