@@ -111,6 +111,11 @@ Around that:
 - **A history per setting.** Every scan is compared with the one before, and
   what changed — a value, a policy starting or no longer setting it, an
   assignment — is kept on the setting, whoever made the change and wherever.
+- **Scans kept.** The last 10 scans of a tenant are kept in full; older ones
+  are emptied when the next scan is stored, so the database stops growing.
+  The history of changes is kept either way. An Intune or Global
+  Administrator can choose 5, 10, 30 or all from the settings button beside
+  "Sync now".
 - **From the terminal too.** `intuneatlas search` finds settings in the last
   scan; `intuneatlas check --group <group> --baseline <folder-or-url>` holds
   it against a baseline — a folder of the Open Intune Baseline on GitHub, say
