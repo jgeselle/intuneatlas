@@ -38,8 +38,8 @@ az deployment group create --resource-group intuneatlas \
 | Log Analytics workspace | The container's output, kept 30 days |
 
 No secrets are passed in and none are created for sign-in: people sign in
-with their own accounts, and what they may do follows the app roles on the
-registration.
+with their own accounts, and what they see and may change follows their own
+Intune role. The app has no roles of its own.
 
 ## Parameters
 

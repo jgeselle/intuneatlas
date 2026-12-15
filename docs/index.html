@@ -202,7 +202,10 @@
           <li>
             Add a <b>Custom redirect URI</b> (not one of the predefined options):
             <pre>http://localhost:7878/auth/callback</pre>
-            Use <code>localhost</code>, not <code>127.0.0.1</code>.
+            Use <code>localhost</code>, not <code>127.0.0.1</code>. If your app registration can't have this
+            address added, start the web UI with <code>--redirect-uri</code> and an address it does have, such
+            as <code>http://localhost:7878</code> for a registered <code>http://localhost</code> — see the
+            <a href="/docs/cli.html#ui">CLI reference</a>.
           </li>
           <li>
             Add a second Custom redirect URI, same platform, no port or path:
@@ -288,7 +291,10 @@
             category. Each setting is in one of six states: Conflict, Differs from baseline, Missing, Not assigned,
             Meets baseline or Not checked. Rows of custom OMA-URI profiles are settings too, one per row, by
             their OMA-URI. Intune encrypts their text and certificate values, so those show by file name or
-            as encrypted, and they can't be edited in the app.
+            as encrypted, and they can't be edited in the app. A Device restrictions profile shows the few
+            switches the app reads, and only those it blocks: one left alone is not configured. A group of
+            sub-settings split between policies, such as Windows Hello for Business, is a conflict only where
+            two of them set the same sub-setting differently.
           </li>
           <li>
             <b>Compliance</b> — the same for compliance policies: Windows, iOS, macOS, Android and Linux, the
@@ -312,10 +318,27 @@
           including lists and sub-settings, and staged for review — in the policy that holds it, or in a new
           policy you name. Notes and <b>reminders</b> can be attached to any setting: a reminder comes due
           on a date, once or every few months, such as renewing a code-signing certificate, and is shared with
-          everyone using the app. The bell beside the sidebar's collapse button shows what's due. A setting's
+          everyone working on the same tenant. The bell beside the sidebar's collapse button shows what's due. A setting's
           <b>History</b> lists what each
           scan has seen change: a policy starting or no longer setting it, a changed value, an assignment
           gained or lost — including changes made directly in the Intune portal.
+        </p>
+        <p>
+          <b>Export CSV</b>, beside the search box on the Settings and Compliance pages, downloads the rows on
+          screen — with the search, state, platform and group you've chosen — as a CSV file, including what
+          each active baseline expects.
+        </p>
+        <p>
+          Under <b>Sync now</b>, a line starting <b>Not read</b> names what the last scan left out: kinds of
+          policy the scanner's Intune role may not read, and policies the app doesn't read at all —
+          Administrative Templates profiles, security baselines from the older templates, and device
+          configuration profiles of other types. A setting configured only there shows as Missing. A policy
+          the last scan didn't see, because whoever ran it sees only part of the tenant, is shown with the
+          date it was <b>last seen</b>.
+        </p>
+        <p>
+          Each tenant is kept to itself: its scans, history, notes, reminders, staged changes and baselines.
+          A tenant is the same one whether you name it by its ID or by one of its domains.
         </p>
         <p>
           The app follows your system's light or dark appearance; the account menu lets you choose one instead.
@@ -474,7 +497,8 @@
         <p>
           A baseline is a floor: a setting meets it when everything the baseline specifies is there, and
           anything your tenant configures beyond that is fine. A setting the baseline expects that no policy
-          configures shows as Missing.
+          configures shows as Missing. Where a baseline writes <code>%OrganizationId%</code>, as the Open
+          Intune Baseline does for OneDrive's tenant lists, your tenant's own ID is expected.
         </p>
         <p>
           An optional <code>baseline.yml</code> in the baseline's folder adds what an export can't say, per setting:

@@ -39,16 +39,17 @@ That's all you need to run it on your own machine.
 
 **For a team, host it on Azure.** One template deploys IntuneAtlas as a
 Container App in your own subscription: its own HTTPS address, everyone
-signing in with their own Microsoft account, roles for who may stage, review
-and push. There's no server or certificate for you to maintain.
+signing in with their own Microsoft account, each seeing and changing what
+their own Intune role allows. There's no server or certificate for you to
+maintain.
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fjgeselle%2Fintuneatlas%2Fmain%2Finfra%2Fazure%2Fazuredeploy.json)
 
 Steps, parameters and what it creates are in [`infra/azure`](./infra/azure).
 
 The **[Getting started guide](https://intuneatlas.com/docs/)**
-covers the one-time Entra app registration the first sign-in needs, sharing
-it with a team and assigning roles, and has the full
+covers the one-time Entra app registration the first sign-in needs and
+sharing it with a team, and has the full
 [CLI reference](https://intuneatlas.com/docs/cli.html). Building from a
 clone instead: `npm install && npm run build && node dist/cli.js ui`.
 
@@ -72,7 +73,9 @@ Every setting is in exactly one of six states:
 
 - **Conflict** — two policies set the same setting to different values and
   can reach the same group. Different values for different groups, such as
-  update rings, are not a conflict.
+  update rings, are not a conflict. Neither is a group of sub-settings split
+  between policies (Windows Hello for Business, say): only a sub-setting two
+  of them set differently is.
 - **Differs from baseline** — the setting isn't what a baseline you've loaded
   says: the Open Intune Baseline, a CIS export, or your own gold-standard
   policies. It may be weaker or stricter; which way is stronger isn't known.
@@ -116,7 +119,14 @@ Around that:
   deliberate difference from a baseline, so the reason stays with it.
 - **Reminders.** Any setting can carry a reminder — once, or every few
   months — such as renewing a trusted publisher's code-signing certificate.
-  They're shared by everyone on the instance, and a bell shows what's due.
+  They're shared by everyone working on the same tenant, and a bell shows
+  what's due.
+- **Each tenant to itself.** Scans, history, notes, reminders, staged changes
+  and baselines belong to the tenant they were made in. A tenant is the same
+  one whether you name it by its ID or by one of its domains.
+- **Export CSV.** The Settings and Compliance pages download the rows on
+  screen, with the search, state, platform and group you've chosen, as a CSV
+  file.
 - **Light or dark.** The app follows the system's appearance, or the choice
   made in the account menu.
 
@@ -127,6 +137,8 @@ Catalog policies and compliance policies, the JSON exactly as exported,
 nothing converted. Settings are matched to your tenant by Intune's own
 setting ID, and compared value by value, sub-settings included. A baseline is
 a floor: what it specifies must be there, and anything beyond it is fine.
+Where a baseline writes `%OrganizationId%` (OneDrive's tenant lists), your
+tenant's own ID is expected.
 
 Add one from the web UI's Baselines page (choose the downloaded folder or
 `.zip`), or drop it into
