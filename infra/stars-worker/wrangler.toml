@@ -1,0 +1,13 @@
+name = "intuneatlas-stars"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# Nothing to serve: it only runs on its timer.
+workers_dev = false
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# The same KV namespace the Pages project binds as LIVE (see README.md).
+[[kv_namespaces]]
+binding = "LIVE"
+id = "REPLACE_WITH_THE_NAMESPACE_ID"

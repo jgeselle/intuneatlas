@@ -1,167 +1,62 @@
-// Cloudflare Pages Function — intercepts "/" and swaps the landing page's
-// hardcoded version/star placeholders for live GitHub data, entirely at the
-// edge. No client-side fetch, no CSP loosening: the browser gets the same
-// plain static HTML it always did, just with real numbers baked in.
+// Cloudflare Pages Function for "/": writes the repository's GitHub star
+// count into the landing page, at the edge. No client-side fetch, no CSP
+// loosening — the browser gets the same plain static HTML, with the number
+// in it.
 //
-// The static markup itself is NEVER cached here — every request calls
-// context.next() to get whatever's actually deployed right now (Cloudflare's
-// own asset-serving layer already caches that correctly, invalidated per
-// deploy). An earlier version of this file cached the *rendered page* under
-// a fixed synthetic key, decoupled from both the request hostname and the
-// deploy — which meant every deployment and every preview URL under this
-// project shared one cache slot, and once it was written it never got
-// re-rendered from a fresh deploy again, only ever re-stamped with new
-// numbers on top of whatever markup happened to be cached first. That's why
-// pushing markup changes appeared to silently not take effect. Caching only
-// the small GitHub data below avoids that failure mode entirely: the page
-// structure always reflects the real current deploy, and only the two
-// numbers get a stale-while-revalidate cache.
+// It never asks GitHub. A Worker on a timer does (infra/stars-worker) and
+// saves the count in Workers KV; this reads it from there (the LIVE
+// binding). With nothing saved, the namespace not bound, or KV unreachable,
+// the page goes out as deployed — with the number index.html has, which is
+// kept a real one.
 //
-// Stale-while-revalidate for that data: a visitor always gets whatever
-// numbers are already cached, instantly. If they're due for a refresh, that
-// happens in the background for the *next* visitor (context.waitUntil) —
-// nobody's page load ever waits on GitHub except the very first request
-// ever, with nothing cached yet at all.
+// The version on the page is not live: it is part of index.html and changes
+// with a release (see the version bump notes).
+//
+// The markup is never cached here: every request takes what is deployed
+// right now from context.next().
 
-const REPO = "jgeselle/intuneatlas";
+const STARS_KEY = "stars";
 
-// GitHub's unauthenticated API is capped at 60 req/hour per caller — real
-// traffic only triggers a background refresh roughly this often, nowhere
-// close to that limit regardless of visitor volume.
-const REFRESH_AFTER_SECONDS = 900; // 15 minutes
-// The data cache entry gets a long Cache-Control so the Cache API itself
-// never evicts it out from under us on its own schedule — staleness is
-// tracked and acted on ourselves via the cachedAt field instead.
-const STORED_MAX_AGE_SECONDS = 60 * 60 * 24; // 24 hours
-// Bounds the one case that *can* still make a visitor wait: a true cold
-// start (nothing cached yet). Never worth more than a couple seconds.
-const GITHUB_FETCH_TIMEOUT_MS = 3000;
-
-// _headers rules don't apply to Pages Functions responses at all (this
-// route bypasses that file entirely by existing) — so the site's security
-// headers have to be re-applied here by hand, or the homepage would
-// silently lose them. Keep this in sync with /_headers.
+// _headers rules don't apply to a Pages Function's responses, so the site's
+// security headers are set here. Keep this in sync with /_headers.
 const RESPONSE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "geolocation=(), camera=(), microphone=(), interest-cohort=()",
   "Content-Security-Policy":
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  // Browser always revalidates with Cloudflare — freshness comes from the
-  // edge cache above, not from letting a visitor's browser hold onto a
-  // stale star count on its own.
   "Cache-Control": "public, max-age=0, must-revalidate",
 };
 
-// Fixed synthetic key for the *data* cache only — deliberately decoupled
-// from both the request hostname and CF_PAGES_COMMIT_SHA. Tying it to the
-// commit SHA was tried and reverted: it forced a live GitHub fetch after
-// every single deploy, even ones that never touched this file, multiplying
-// how often a routine push happens to land on a transient GitHub hiccup.
-// That's safe to do for the numbers (they're the same regardless of which
-// deploy served the request) in a way it was never safe to do for the
-// markup itself.
-const DATA_CACHE_KEY = new Request("https://intuneatlas-landing-cache.internal/live-data");
-
-async function fetchGitHub(path) {
-  const res = await fetch(`https://api.github.com${path}`, {
-    headers: {
-      "User-Agent": "intuneatlas-landing-page",
-      Accept: "application/vnd.github+json",
-    },
-    signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`GitHub API ${path} returned ${res.status}`);
-  return res.json();
-}
-
-// Fallback is last known good data — a better degradation than reverting to
-// the static default just because one refresh had a hiccup.
-async function fetchStarCount(fallback) {
+/** The saved count as the page shows it ("1,284") — or null when there is none to show. */
+async function savedStars(env) {
   try {
-    const data = await fetchGitHub(`/repos/${REPO}`);
-    return typeof data.stargazers_count === "number" ? data.stargazers_count.toLocaleString("en-US") : fallback;
-  } catch (err) {
-    console.error("fetchStarCount failed, using fallback:", err);
-    return fallback;
+    const saved = await env.LIVE?.get(STARS_KEY);
+    return typeof saved === "string" && /^\d{1,9}$/.test(saved) ? Number(saved).toLocaleString("en-US") : null;
+  } catch (error) {
+    console.error("Star count not read:", error);
+    return null;
   }
-}
-
-async function fetchLatestVersion(fallback) {
-  try {
-    const data = await fetchGitHub(`/repos/${REPO}/releases/latest`);
-    return data.tag_name || fallback;
-  } catch (err) {
-    console.error("fetchLatestVersion failed, using fallback:", err);
-    return fallback;
-  }
-}
-
-function escapeHtml(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-function replaceElementText(html, id, tag, text) {
-  const pattern = new RegExp(`(<${tag} id="${id}">)[^<]*(</${tag}>)`);
-  return html.replace(pattern, `$1${escapeHtml(text)}$2`);
-}
-
-function withSecurityHeaders(response) {
-  const withHeaders = new Response(response.body, response);
-  for (const [name, value] of Object.entries(RESPONSE_HEADERS)) {
-    withHeaders.headers.set(name, value);
-  }
-  return withHeaders;
-}
-
-async function fetchLiveData(fallbackVersion, fallbackStars) {
-  const [version, stars] = await Promise.all([
-    fetchLatestVersion(fallbackVersion),
-    fetchStarCount(fallbackStars),
-  ]);
-  return { version, stars, cachedAt: Date.now() };
-}
-
-async function storeLiveData(cache, data) {
-  const response = new Response(JSON.stringify(data), {
-    headers: {
-      "content-type": "application/json",
-      "cache-control": `public, max-age=${STORED_MAX_AGE_SECONDS}`,
-    },
-  });
-  await cache.put(DATA_CACHE_KEY, response);
 }
 
 export async function onRequest(context) {
-  const cache = caches.default;
+  // Asked for whole, whatever the browser already holds: a "not modified" answer would have no page to
+  // write the number into, and would tell the browser its copy, with an older count, is still good.
+  const request = new Request(context.request);
+  request.headers.delete("If-None-Match");
+  request.headers.delete("If-Modified-Since");
+  const asset = await context.next(request);
+  if (!asset.ok) return asset;
 
-  // Always the real, currently-deployed markup — this is never cached by
-  // us, only by Cloudflare's own deploy-aware asset serving.
-  const assetResponse = await context.next();
-  const baseHtml = await assetResponse.text();
+  const stars = await savedStars(context.env);
+  const html = await asset.text();
+  const body = stars === null ? html : html.replace(/(<b id="live-stars">)[^<]*(<\/b>)/, `$1${stars}$2`);
 
-  const cachedData = await cache.match(DATA_CACHE_KEY);
-  let data = cachedData ? await cachedData.json() : null;
-
-  if (!data) {
-    // True cold start for the data cache — nobody has ever computed this
-    // yet. Bounded to a few seconds by GITHUB_FETCH_TIMEOUT_MS.
-    data = await fetchLiveData("v0.0.3", "1,284");
-    context.waitUntil(storeLiveData(cache, data));
-  } else {
-    const ageSeconds = (Date.now() - data.cachedAt) / 1000;
-    if (ageSeconds > REFRESH_AFTER_SECONDS) {
-      // Never awaited: this request doesn't wait on it, the *next* visitor
-      // benefits from whatever it finds.
-      context.waitUntil(fetchLiveData(data.version, data.stars).then((fresh) => storeLiveData(cache, fresh)));
-    }
-  }
-
-  let bodyHtml = baseHtml;
-  bodyHtml = replaceElementText(bodyHtml, "live-version", "span", data.version);
-  bodyHtml = replaceElementText(bodyHtml, "live-version-2", "span", data.version);
-  bodyHtml = replaceElementText(bodyHtml, "live-stars", "b", data.stars);
-
-  const html = new Response(bodyHtml, assetResponse);
-  return withSecurityHeaders(html);
+  const response = new Response(body, asset);
+  // The asset's validators describe the page without the number: with them a browser would be told
+  // "not modified" for a page whose count has moved on.
+  response.headers.delete("ETag");
+  response.headers.delete("Last-Modified");
+  for (const [name, value] of Object.entries(RESPONSE_HEADERS)) response.headers.set(name, value);
+  return response;
 }
