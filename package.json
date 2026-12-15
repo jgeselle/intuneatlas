@@ -8,7 +8,7 @@
     "intuneatlas": "./dist/cli.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "scripts": {
     "build": "tsc && npm run build:ui",
