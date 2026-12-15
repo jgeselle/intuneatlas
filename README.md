@@ -106,7 +106,9 @@ Around that:
   that holds it or in a new policy you name, and needs a reason and a
   reviewer, who may be the one who staged it. Then it can be pushed to
   Intune with the pusher's own Intune rights — one change at a time, after
-  a check that the tenant still holds the value the change was staged from. Pushing needs a write
+  a check that the tenant still holds the value the change was staged from. Intune takes a policy's
+  settings as a whole, so a push writes the policy back with the one setting changed: an edit someone
+  makes to another setting of that policy in the few seconds between is lost. Pushing needs a write
   permission the app doesn't have unless you add it.
 - **A history per setting.** Every scan is compared with the one before, and
   what changed — a value, a policy starting or no longer setting it, an

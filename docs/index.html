@@ -467,6 +467,9 @@
           Just before writing, the app reads the current value from Intune. If it is no longer what it was
           when the change was staged, someone changed it in the meantime and the push is refused: sync, look
           again, and stage it again.
+          The check covers the setting being pushed. Intune takes a Settings Catalog policy's settings as a
+          whole, so the app reads the policy and writes it back with that one setting changed: an edit someone
+          else makes to another setting of the same policy in the few seconds between is lost.
         </p>
         <p>
           A pushed change is recorded in the setting's <b>History</b> with who pushed it, who staged and
