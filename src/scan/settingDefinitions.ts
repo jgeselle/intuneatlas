@@ -2,6 +2,7 @@ import { GRAPH_BETA_BASE } from "../config.js";
 import { graphGet, graphGetAll } from "../graph.js";
 import { graphDefinitionId, inComplianceCatalog, toComplianceCatalogId } from "./complianceCatalog.js";
 import type { SettingKind, SettingSchema } from "./types.js";
+import { graphAnswered } from "../graphError.js";
 
 interface SettingDefinitionOption {
   itemId: string;
@@ -212,7 +213,7 @@ async function download(token: string): Promise<Array<[string, string]>> {
           if (name) names.set(id, name);
         } catch (err) {
           // A category Graph has nothing for is shown by its id; anything else is the catalog failing.
-          if (!/failed: (400|404)\b/.test(firstLine(err))) throw err;
+          if (!graphAnswered(err, 400, 404)) throw err;
         }
       }),
   );

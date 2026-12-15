@@ -16,6 +16,7 @@ import { buildSettingIndex } from "./index.js";
 import { fetchTenantDisplayName } from "./organization.js";
 import { countNotScanned, type NotScanned } from "./notScanned.js";
 import type { PolicyKind } from "./visibility.js";
+import { graphAnswered } from "../graphError.js";
 
 /** A tenant known by its id — a report read from a file may name it by a domain instead. */
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -70,7 +71,7 @@ export interface ScanReport {
 }
 
 /** Whether Graph refused a list outright: the signed-in person's Intune role can't read that kind of policy. */
-const denied = (err: unknown) => err instanceof Error && /failed: 403\b/.test(err.message);
+const denied = (err: unknown) => graphAnswered(err, 403);
 
 /**
  * Pulls raw tenant facts from Graph and merges them — nothing baseline-

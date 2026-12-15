@@ -4,6 +4,7 @@ import { LEGACY_MAPPINGS, WINDOWS10_GENERAL_CONFIGURATION } from "../scan/device
 import type { SettingValueNode } from "../scan/types.js";
 import { graphWrite } from "./graphWrite.js";
 import { PushRefused } from "./values.js";
+import { graphAnswered } from "../graphError.js";
 
 /**
  * Legacy (template-based, pre-Settings-Catalog) device configuration
@@ -24,7 +25,7 @@ export async function pushLegacySetting(token: string, change: { policyId: strin
   const mapping = LEGACY_MAPPINGS.find((m) => m.settingDefinitionId === change.definitionId);
   const path = `/deviceManagement/deviceConfigurations/${change.policyId}`;
   const profile = await graphGet<Record<string, unknown>>(token, path, GRAPH_BETA_BASE).catch((error: unknown) => {
-    if (error instanceof Error && /failed: (400|404)\b/.test(error.message)) return undefined;
+    if (graphAnswered(error, 400, 404)) return undefined;
     throw error;
   });
   if (!profile) return false;

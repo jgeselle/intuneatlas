@@ -1,4 +1,5 @@
 import { GRAPH_V1_BASE } from "./config.js";
+import { GraphError } from "./graphError.js";
 
 // A real tenant of any size legitimately trips Intune Graph's throttling
 // during a scan — confirmed for real against a tenant with ~1,200
@@ -94,7 +95,7 @@ export async function graphGet<T>(token: string, path: string, base: string = GR
 
       if (!response.ok) {
         const body = await response.text().catch(() => "");
-        return { error: new Error(`Graph request to ${url} failed: ${response.status} ${response.statusText}\n${body}`) };
+        return { error: new GraphError(`Graph request to ${url} failed: ${response.status} ${response.statusText}\n${body}`, response.status, body) };
       }
 
       try {

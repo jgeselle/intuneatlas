@@ -3,6 +3,7 @@ import { graphGet, graphGetAll } from "../graph.js";
 import { TENANT_COMPLIANCE_POLICY_ID } from "./compliancePolicies.js";
 import { summarizeSources } from "./index.js";
 import type { SettingIndexEntry } from "./types.js";
+import { graphAnswered } from "../graphError.js";
 
 /**
  * What one signed-in person's own Intune role lets them see — so the
@@ -48,7 +49,7 @@ export async function fetchVisiblePolicies(token: string): Promise<Map<string, P
 }
 
 function deniedOrMissing(err: unknown): boolean {
-  return err instanceof Error && /failed: (400|401|403|404)\b/.test(err.message);
+  return graphAnswered(err, 400, 401, 403, 404);
 }
 
 interface Restrictable {

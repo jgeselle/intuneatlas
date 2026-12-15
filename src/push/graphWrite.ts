@@ -1,4 +1,5 @@
 import { GRAPH_BETA_BASE } from "../config.js";
+import { GraphError } from "../graphError.js";
 
 /**
  * The only place in the shipped product that sends anything but a GET to
@@ -18,7 +19,8 @@ export async function graphWrite<T = unknown>(token: string, method: "PUT" | "PA
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`Graph ${method} ${url} failed: ${response.status} ${response.statusText}\n${await response.text()}`);
+    const answer = await response.text();
+    throw new GraphError(`Graph ${method} ${url} failed: ${response.status} ${response.statusText}\n${answer}`, response.status, answer);
   }
   const text = response.status === 204 ? "" : await response.text();
   return text ? (JSON.parse(text) as T) : undefined;

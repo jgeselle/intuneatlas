@@ -5,6 +5,7 @@ import { complianceActionsSetting, complianceSettingsOf, TENANT_COMPLIANCE_PLATF
 import { fetchCatalogPolicies } from "./configurationPolicies.js";
 import { mapSimplePolicy } from "./simplePolicy.js";
 import type { RawPolicy, RawSimplePolicy } from "./types.js";
+import { graphAnswered } from "../graphError.js";
 
 interface GraphCompliancePolicy {
   id: string;
@@ -18,7 +19,7 @@ export const NO_TEMPLATE = "00000000-0000-0000-0000-000000000000";
 
 /** Optional reads: what a refusal or a missing route looks like. The scan goes on without the detail. */
 const unavailable = (...statuses: number[]) => (error: unknown) => {
-  if (error instanceof Error && new RegExp(`failed: (${statuses.join("|")})\\b`).test(error.message)) return undefined;
+  if (graphAnswered(error, ...statuses)) return undefined;
   throw error;
 };
 
@@ -81,7 +82,7 @@ export async function fetchCompliancePolicies(token: string): Promise<{ policies
   const ACTIONS = "scheduledActionsForRule($expand=scheduledActionConfigurations)";
   const list = (expand: string) => graphGetAll<GraphCompliancePolicy>(token, `/deviceManagement/deviceCompliancePolicies?$expand=${expand}`, GRAPH_BETA_BASE);
   const found = await list(`assignments,${ACTIONS}`).catch((error: unknown) => {
-    if (error instanceof Error && /failed: 400\b/.test(error.message)) return list("assignments");
+    if (graphAnswered(error, 400)) return list("assignments");
     throw error;
   });
 

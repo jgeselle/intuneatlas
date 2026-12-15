@@ -6,6 +6,7 @@ import { summarizeSources } from "./index.js";
 import type { ScanReport } from "./report.js";
 import type { GroupDirectory, SettingIndexEntry } from "./types.js";
 import type { PolicyKind } from "./visibility.js";
+import { graphAnswered } from "../graphError.js";
 
 /**
  * A scan shows what the person who ran it can see — with Intune scope
@@ -142,7 +143,7 @@ export async function policiesGone(token: string, previous: ScanReport, current:
 }
 
 const doesNotExist = (err: unknown) =>
-  err instanceof Error && (/failed: 404\b/.test(err.message) || (/failed: 400\b/.test(err.message) && /"ResourceNotFound"/.test(err.message)));
+  graphAnswered(err, 404) || (graphAnswered(err, 400) && err.body.includes('"ResourceNotFound"'));
 
 async function isGone(token: string, id: string, places: Array<{ path: string; beta?: boolean }>): Promise<boolean> {
   for (const place of places) {

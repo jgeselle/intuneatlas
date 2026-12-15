@@ -14,6 +14,7 @@ import { pushLegacySetting } from "./legacy.js";
 import { scriptToWrite } from "./script.js";
 import { fetchTemplateSlots, slotsOfInstance, withTemplateReferences, type TemplateSlot } from "./templates.js";
 import { complianceValueFromNode, instanceFromNode, PushRefused } from "./values.js";
+import { graphAnswered } from "../graphError.js";
 
 export { PushRefused } from "./values.js";
 
@@ -110,7 +111,7 @@ function refuseIfDrifted(name: string, current: string | undefined, from: string
 }
 
 const notFound = (what: string) => (error: unknown) => {
-  if (error instanceof Error && /failed: (400|404)\b/.test(error.message)) throw new PushRefused(what);
+  if (graphAnswered(error, 400, 404)) throw new PushRefused(what);
   throw error;
 };
 
@@ -141,7 +142,7 @@ interface GraphCatalogPolicy {
 async function pushCatalogSetting(token: string, collection: Collection, change: ExistingPolicyPush): Promise<void> {
   const path = `/deviceManagement/${collection}/${change.policyId}`;
   const policy = await graphGet<GraphCatalogPolicy>(token, path, GRAPH_BETA_BASE).catch(async (error: unknown) => {
-    if (!(error instanceof Error && /failed: (400|404)\b/.test(error.message))) throw error;
+    if (!graphAnswered(error, 400, 404)) throw error;
     // Not a Settings Catalog policy by that id: a legacy profile sets the same settings under its own.
     if (collection === "configurationPolicies" && (await pushLegacySetting(token, change))) return undefined;
     throw new PushRefused("This policy no longer exists.");

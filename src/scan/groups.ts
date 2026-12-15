@@ -1,5 +1,6 @@
 import { graphGetAll } from "../graph.js";
 import type { GroupDirectory } from "./types.js";
+import { GraphError } from "../graphError.js";
 
 interface GraphGroup {
   id: string;
@@ -7,7 +8,7 @@ interface GraphGroup {
 }
 
 /** Graph said "you may not" or "there is no such thing" — as opposed to something being wrong with the scan. */
-const status = (err: unknown) => (err instanceof Error ? Number(/failed: (\d{3})\b/.exec(err.message)?.[1]) : NaN);
+const status = (err: unknown) => (err instanceof GraphError ? err.status : NaN);
 
 /** Graph refuses an `id in (…)` filter with more than this many ids (confirmed live: "Max allowed: 15"). */
 const IDS_PER_LOOKUP = 15;
