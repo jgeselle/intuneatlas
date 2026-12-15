@@ -1,6 +1,6 @@
 {
   "name": "intuneatlas",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Flatten every Intune profile into one settings index, matched by the real setting — not just a shared name.",
   "license": "MIT",
   "type": "module",
