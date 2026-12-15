@@ -236,3 +236,16 @@ test("the state buttons count what the search and platform leave; the stats abov
   const html = renderToString(<SettingsView entries={list} query="camera" setQuery={nothing} platform="windows10" setPlatform={nothing} onOpen={nothing} />);
   assert.match(html, /Conflicting<\/[^>]+>[^]*?>2</, "the Conflicting stat still counts both");
 });
+
+test("the Missing count says how many policies weren't read, when there are both", () => {
+  const missing = { ...entry, key: "uncovered::m", name: "Expected by a baseline", state: "Missing" as const, sources: [] };
+  const page = (entries: SettingIndexEntry[], policiesNotRead?: number) =>
+    renderToString(<SettingsView entries={entries} query="" setQuery={nothing} platform="All" setPlatform={nothing} onOpen={nothing} policiesNotRead={policiesNotRead} />);
+
+  assert.match(page([entry, missing], 3), />3 policies not read</);
+  assert.match(page([entry, missing], 1), />1 policy not read</);
+  // Nothing missing, or nothing left unread: nothing to say.
+  assert.doesNotMatch(page([entry], 3), /not read/);
+  assert.doesNotMatch(page([entry, missing], 0), /not read/);
+  assert.doesNotMatch(page([entry, missing]), /not read/);
+});

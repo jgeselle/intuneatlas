@@ -24,6 +24,8 @@ interface SettingsViewProps {
   setPlatform: (platform: string) => void;
   onOpen: (key: string) => void;
   scope?: Scope;
+  /** How many policies the last scan didn't read at all (see src/scan/notScanned.ts): what only they set shows as Missing. */
+  policiesNotRead?: number;
 }
 
 const HEADER_ROW_HEIGHT = 33; // category label, ~= mb-2 + line height
@@ -49,6 +51,7 @@ function SettingsView({
   setPlatform,
   onOpen,
   scope,
+  policiesNotRead = 0,
 }: SettingsViewProps) {
   const [state, setState] = useState(initialState);
   // How many changes are staged per setting — a setting can have several: one per policy, existing or new.
@@ -123,7 +126,12 @@ function SettingsView({
           <Stat label="Differs from baseline" value={count("Differs from baseline")} icon={NotEquals} />
           {conflicts && <Stat label="Conflicting" value={count("Conflict")} icon={ArrowsInLineHorizontal} />}
           <Stat label="Not assigned" value={count("Not assigned")} icon={LinkBreak} />
-          <Stat label="Missing" value={count("Missing")} icon={CircleDashed} />
+          <Stat
+            label="Missing"
+            value={count("Missing")}
+            icon={CircleDashed}
+            sub={policiesNotRead && count("Missing") > 0 ? `${policiesNotRead} ${policiesNotRead === 1 ? "policy" : "policies"} not read` : undefined}
+          />
         </div>
 
         <div className="flex flex-col gap-3">

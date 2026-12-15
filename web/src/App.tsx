@@ -827,6 +827,8 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
               platform={platform}
               setPlatform={setPlatform}
               onOpen={(key) => setOpen({ type: "setting", key })}
+              // Policies of kinds the scan doesn't read are configuration, not compliance: said where their settings would be.
+              policiesNotRead={(report.notScanned?.intents ?? 0) + (report.notScanned?.administrativeTemplates ?? 0) + (report.notScanned?.otherProfiles ?? 0)}
             />
           )}
 
