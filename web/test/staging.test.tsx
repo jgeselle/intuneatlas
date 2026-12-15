@@ -1,0 +1,470 @@
+import { button, buttons, card, choose, click, closeBrowser, mount, settle, textOf, type, visit } from "./dom.js";
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import App from "../src/App.js";
+import { SettingDrawer, type StageInput } from "../src/components/SettingDrawer.js";
+import type { Change, Report, Role, Session, SettingIndexEntry, SettingIndexSource, SettingValueNode } from "../src/types.js";
+
+/**
+ * Staging from the setting panel, by clicking and typing in it: what a
+ * person does to a value, and exactly what the panel then asks the app to
+ * stage. The server's side of staging is tested in test/server and
+ * test/storage; this is the half before the request is made.
+ */
+
+after(closeBrowser);
+
+const on = (level: number): SettingValueNode => ({
+  kind: "choice",
+  definitionId: "mode",
+  name: "Mode",
+  optionId: "mode_1",
+  label: "On",
+  children: [{ kind: "simple", definitionId: "level", name: "Level", value: level }],
+});
+const source = (policyId: string, policyName: string, deployed = true): SettingIndexSource => ({ policyId, policyName, value: "On\nLevel: 3", deployed, structured: on(3) });
+
+const entry: SettingIndexEntry = {
+  key: "mode::windows10",
+  name: "Mode",
+  cspPath: "./Device/Vendor/MSFT/Policy/Config/Example/Mode",
+  category: "Example",
+  platform: "windows10",
+  values: ["On\nLevel: 3"],
+  conflict: false,
+  state: "Differs from baseline",
+  definitionId: "mode",
+  schemas: {
+    mode: { definitionId: "mode", name: "Mode", kind: "choice", options: [{ id: "mode_0", label: "Off" }, { id: "mode_1", label: "On", childIds: ["level"] }] },
+    level: { definitionId: "level", name: "Level", kind: "simple", valueType: "integer", min: 1, max: 9 },
+  },
+  sources: [source("p1", "Workstations"), source("p2", "Kiosks")],
+  recs: [{ ruleId: "r1", current: "On\nLevel: 3", recommended: "On\nLevel: 5", source: "House baseline", severity: "high" }],
+  checks: [
+    {
+      ruleId: "r1",
+      source: "House baseline",
+      pack: "house/v1",
+      policyName: "House policy",
+      expected: "On\nLevel: 5",
+      expectedNode: on(5),
+      passed: false,
+      differences: [{ path: ["Level"], expected: "5", actual: "3" }],
+    },
+  ],
+};
+
+const as = (role: Role, id = "me"): Session => ({ id, name: "Ada Example", email: "ada@example.com", role });
+const staged = (over: Partial<Change>): Change => ({
+  id: 1,
+  targetKey: entry.key + "::policy::p1",
+  targetName: entry.name,
+  settingKey: entry.key,
+  policyId: "p1",
+  policyName: "Workstations",
+  targetKind: "existing",
+  ruleId: "manual",
+  from: "On\nLevel: 3",
+  to: "On\nLevel: 7",
+  toStructured: on(7),
+  reason: "Agreed in the review",
+  reviewedBy: "",
+  stagedBy: "me",
+  stagedByName: "Ada Example",
+  createdAt: "2026-10-14T10:00:00Z",
+  updatedAt: "2026-10-14T10:00:00Z",
+  ready: false,
+  ...over,
+});
+
+interface Asked {
+  staged: Array<{ policyId: string; input: StageInput }>;
+  stagedNew: StageInput[];
+  reverted: Change[];
+}
+
+/** The panel, with nothing answering its history request, and a record of what it asked for. */
+async function open(options: { viewer?: Session | null; changes?: Change[]; entry?: SettingIndexEntry } = {}) {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ events: [] }), { headers: { "Content-Type": "application/json" } })) as typeof fetch;
+  const asked: Asked = { staged: [], stagedNew: [], reverted: [] };
+  const nothing = () => {};
+  const panel = await mount(
+    <SettingDrawer
+      entry={options.entry ?? entry}
+      notes={[]}
+      onCompleteReminder={nothing}
+      onSnoozeReminder={nothing}
+      onDeleteReminder={nothing}
+      onAddNote={nothing}
+      onDeleteNote={nothing}
+      onClose={nothing}
+      changes={options.changes ?? []}
+      onStage={(from, input) => asked.staged.push({ policyId: from.policyId, input })}
+      onStageNew={(input) => asked.stagedNew.push(input)}
+      onRevert={(change) => asked.reverted.push(change)}
+      viewer={options.viewer === undefined ? as("admin") : options.viewer}
+      scannedAt="2026-10-15T00:00:00Z"
+    />,
+  );
+  return { ...panel, asked };
+}
+
+const levelField = (within: Element) => within.querySelector<HTMLInputElement>('input[type="number"]')!;
+const reasonField = (within: Element) => within.querySelector<HTMLInputElement>('input[placeholder="Reason (optional)"]')!;
+
+test("an untouched value offers nothing to stage; a changed one is staged for its own policy, with the reason", async () => {
+  const { container, asked, unmount } = await open();
+  const workstations = card(container, "Workstations");
+  assert.equal(levelField(workstations).value, "3");
+  assert.equal(buttons(container, "Stage change").length, 0);
+
+  await type(levelField(workstations), "7");
+  // Only the card that was edited offers staging.
+  assert.equal(buttons(container, "Stage change").length, 1);
+  await type(reasonField(workstations), "Agreed in the review");
+  await click(button(workstations, "Stage change"));
+
+  assert.deepEqual(asked.staged, [
+    { policyId: "p1", input: { to: "On\nLevel: 7", toStructured: on(7), from: "On\nLevel: 3", reason: "Agreed in the review", ruleId: "manual" } },
+  ]);
+  assert.deepEqual(asked.stagedNew, []);
+  await unmount();
+});
+
+test("a value outside what the setting allows says so and can't be staged", async () => {
+  const { container, asked, unmount } = await open();
+  const workstations = card(container, "Workstations");
+  await type(levelField(workstations), "12");
+
+  assert.match(textOf(workstations), /Must be 1 to 9\./);
+  const stage = button(workstations, "Stage change");
+  assert.equal(stage.disabled, true);
+  await click(stage);
+  assert.deepEqual(asked.staged, []);
+
+  // Back in range, it can be.
+  await type(levelField(workstations), "9");
+  assert.equal(button(workstations, "Stage change").disabled, false);
+  await unmount();
+});
+
+test("Cancel puts the tenant's value back and withdraws the offer to stage", async () => {
+  const { container, asked, unmount } = await open();
+  const workstations = card(container, "Workstations");
+  await type(levelField(workstations), "7");
+  await type(reasonField(workstations), "Never mind");
+  await click(button(workstations, "Cancel"));
+
+  assert.equal(levelField(workstations).value, "3");
+  assert.equal(buttons(container, "Stage change").length, 0);
+  assert.deepEqual(asked.staged, []);
+  await unmount();
+});
+
+test("choosing another option drops the sub-settings that belonged to the old one", async () => {
+  const { container, asked, unmount } = await open();
+  const kiosks = card(container, "Kiosks");
+  await choose(kiosks, "Mode", "Off");
+  assert.equal(levelField(kiosks), null);
+  await click(button(kiosks, "Stage change"));
+
+  assert.equal(asked.staged.length, 1);
+  assert.equal(asked.staged[0].policyId, "p2");
+  assert.equal(asked.staged[0].input.to, "Off");
+  assert.deepEqual(asked.staged[0].input.toStructured, { kind: "choice", definitionId: "mode", name: "Mode", optionId: "mode_0", label: "Off" });
+  await unmount();
+});
+
+test("a baseline's value fills every assigned policy, and staging it names the baseline's rule", async () => {
+  const { container, asked, unmount } = await open();
+  await click(button(container, "Use this value"));
+
+  const workstations = card(container, "Workstations");
+  const kiosks = card(container, "Kiosks");
+  assert.equal(levelField(workstations).value, "5");
+  assert.equal(levelField(kiosks).value, "5");
+  // Filled in is not staged: each policy is still staged on its own.
+  assert.deepEqual(asked.staged, []);
+  await click(button(workstations, "Stage change"));
+
+  assert.deepEqual(asked.staged, [{ policyId: "p1", input: { to: "On\nLevel: 5", toStructured: on(5), from: "On\nLevel: 3", reason: "", ruleId: "r1" } }]);
+  await unmount();
+});
+
+test("a baseline's value is not filled into a policy that isn't assigned", async () => {
+  const unassigned: SettingIndexEntry = { ...entry, sources: [source("p1", "Workstations"), source("p2", "Kiosks", false)] };
+  const { container, unmount } = await open({ entry: unassigned });
+  await click(button(container, "Use this value"));
+
+  assert.equal(levelField(card(container, "Workstations")).value, "5");
+  assert.equal(levelField(card(container, "Kiosks")).value, "3");
+  await unmount();
+});
+
+test("removing a setting from a policy is staged as a removal, after it is confirmed", async () => {
+  const { container, asked, unmount } = await open();
+  const workstations = card(container, "Workstations");
+  await click(button(workstations, "Remove from this policy"));
+  // Asked for, not staged: the card shows what staging will do.
+  assert.match(textOf(workstations), /Not configured/);
+  assert.deepEqual(asked.staged, []);
+
+  await type(reasonField(workstations), "Moved to another policy");
+  await click(button(workstations, "Stage removal"));
+
+  assert.deepEqual(asked.staged, [
+    {
+      policyId: "p1",
+      input: { to: "Not configured", toStructured: { kind: "removed", definitionId: "mode", name: "Mode" }, from: "On\nLevel: 3", reason: "Moved to another policy", ruleId: "manual" },
+    },
+  ]);
+  await unmount();
+});
+
+test("a removal that is asked for and then cancelled stages nothing", async () => {
+  const { container, asked, unmount } = await open();
+  const workstations = card(container, "Workstations");
+  await click(button(workstations, "Remove from this policy"));
+  await click(button(workstations, "Cancel"));
+
+  assert.equal(levelField(workstations).value, "3");
+  assert.deepEqual(asked.staged, []);
+  await unmount();
+});
+
+test("a baseline's value can go into a new policy: named, adjusted and staged from its own card", async () => {
+  const { container, asked, unmount } = await open();
+  await click(button(container, "Stage to new policy"));
+
+  const name = container.querySelector<HTMLInputElement>('input[aria-label="New policy name"]')!;
+  assert.equal(name.value, "House policy");
+  const pending = name.closest("li")!;
+  assert.equal(levelField(pending).value, "5");
+
+  // A policy needs a name.
+  await type(name, "  ");
+  assert.match(textOf(pending), /Give the policy a name\./);
+  assert.equal(button(pending, "Stage change").disabled, true);
+
+  await type(name, " Kiosk hardening ");
+  await type(levelField(pending), "6");
+  await click(button(pending, "Stage change"));
+
+  assert.deepEqual(asked.stagedNew, [{ newPolicyName: "Kiosk hardening", to: "On\nLevel: 6", toStructured: on(6), from: "On\nLevel: 3", reason: "", ruleId: "r1" }]);
+  assert.deepEqual(asked.staged, []);
+  // Staged, the unsaved card is gone; the app shows the staged one in its place.
+  assert.equal(container.querySelector('input[aria-label="New policy name"]'), null);
+  await unmount();
+});
+
+test("a new policy that is cancelled before staging is taken away again", async () => {
+  const { container, asked, unmount } = await open();
+  await click(button(container, "Stage to new policy"));
+  const pending = container.querySelector('input[aria-label="New policy name"]')!.closest("li")!;
+  await click(button(pending, "Cancel"));
+
+  assert.equal(container.querySelector('input[aria-label="New policy name"]'), null);
+  assert.deepEqual(asked.stagedNew, []);
+  await unmount();
+});
+
+test("a staged change opens with its staged value, says what the tenant has, and can be updated or reverted", async () => {
+  const change = staged({});
+  const { container, asked, unmount } = await open({ changes: [change] });
+  const workstations = card(container, "Workstations");
+
+  assert.equal(levelField(workstations).value, "7");
+  assert.match(textOf(workstations), /Staged · needs review/);
+  assert.match(textOf(workstations), /In the tenant: On, Level: 3/);
+  // The other policy is untouched by it.
+  assert.equal(levelField(card(container, "Kiosks")).value, "3");
+
+  await type(levelField(workstations), "8");
+  assert.equal(reasonField(workstations).value, "Agreed in the review");
+  await click(button(workstations, "Update staged change"));
+  // An update is still a change from what the tenant has, not from what was staged before.
+  assert.deepEqual(asked.staged, [{ policyId: "p1", input: { to: "On\nLevel: 8", toStructured: on(8), from: "On\nLevel: 3", reason: "Agreed in the review", ruleId: "manual" } }]);
+
+  // Reverting asks first; "Keep" leaves the change staged.
+  await click(button(workstations, "Revert"));
+  assert.match(textOf(workstations), /Discard this staged change\?/);
+  await click(button(workstations, "Keep"));
+  assert.deepEqual(asked.reverted, []);
+  await click(button(workstations, "Revert"));
+  await click(button(workstations, "Revert"));
+  assert.deepEqual(asked.reverted, [change]);
+  await unmount();
+});
+
+test("a staged removal shows no editor until it is reverted", async () => {
+  const removal = staged({ to: "Not configured", toStructured: { kind: "removed", definitionId: "mode", name: "Mode" } });
+  const { container, unmount } = await open({ changes: [removal] });
+  const workstations = card(container, "Workstations");
+
+  assert.equal(levelField(workstations), null);
+  assert.match(textOf(workstations), /Not configured/);
+  assert.equal(buttons(workstations, "Remove from this policy").length, 0);
+  await unmount();
+});
+
+test("someone else's staged change can't be reverted by a person who isn't an admin", async () => {
+  const theirs = staged({ stagedBy: "someone-else", stagedByName: "Cy Stager" });
+  const member = await open({ changes: [theirs], viewer: as("member") });
+  assert.equal(buttons(card(member.container, "Workstations"), "Revert").length, 0);
+  // The value itself is still theirs to change.
+  assert.ok(levelField(card(member.container, "Workstations")));
+  await member.unmount();
+
+  // Their own, they can.
+  const own = await open({ changes: [staged({})], viewer: as("member") });
+  assert.equal(buttons(card(own.container, "Workstations"), "Revert").length, 1);
+  await own.unmount();
+
+  const admin = await open({ changes: [theirs], viewer: as("admin") });
+  assert.equal(buttons(card(admin.container, "Workstations"), "Revert").length, 1);
+  await admin.unmount();
+});
+
+test("nobody signed in reads the values and is offered no way to change them", async () => {
+  const { container, unmount } = await open({ viewer: null });
+  const workstations = card(container, "Workstations");
+
+  assert.equal(levelField(workstations), null);
+  assert.match(textOf(workstations), /Level/);
+  for (const name of ["Stage change", "Remove from this policy", "Use this value", "Stage to new policy"]) assert.equal(buttons(container, name).length, 0, name);
+  await unmount();
+});
+
+// ------------------------------------------------------------------------
+// The same, in the app itself: from a click to the request, and what the
+// page shows once the server has answered
+// ------------------------------------------------------------------------
+
+const report: Report = {
+  scannedAt: "2026-10-15T00:00:00Z",
+  flow: "delegated",
+  tenant: "72ae02b4-0000-4000-8000-000000000001",
+  policyCount: 2,
+  legacyPolicyCount: 0,
+  settingCount: 1,
+  conflictCount: 0,
+  belowBaselineCount: 1,
+  settings: [entry],
+  compliancePolicies: [],
+  enrollmentConfigurations: [],
+  notes: {},
+  changes: {},
+  baselinePacks: [],
+  activeBaselinePacks: null,
+  baselineReleases: {},
+  definitionChanges: {},
+};
+
+interface Sent {
+  method: string;
+  path: string;
+  body?: Record<string, unknown>;
+}
+
+/** The app with the setting's panel open, and a server that answers as `changes` says. */
+async function openApp(changes: (sent: Sent) => { status: number; body: unknown }) {
+  const sent: Sent[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request: Sent = { method: init?.method ?? "GET", path: String(input), ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) as Record<string, unknown> } : {}) };
+    const answer = request.path.startsWith("/api/changes")
+      ? (sent.push(request), changes(request))
+      : { status: 200, body: request.path.startsWith("/api/reminders") ? { reminders: [] } : { events: [] } };
+    return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  visit("/?page=settings&setting=" + encodeURIComponent(entry.key));
+  const app = await mount(<App initialReport={report} session={as("admin")} />);
+  await settle();
+  const panel = app.container.querySelector<HTMLElement>('[role="dialog"]');
+  assert.ok(panel, "the address opens the setting's panel");
+  return { ...app, panel, sent };
+}
+
+test("in the app: staging sends the change for that policy, and the panel then shows it staged; reverting takes it back", async () => {
+  const { container, panel, sent, unmount } = await openApp((request) =>
+    request.method === "POST"
+      ? { status: 200, body: { ...request.body, id: 9, reviewedBy: "", stagedBy: "me", stagedByName: "Ada Example", createdAt: "2026-10-15T09:00:00Z", updatedAt: "2026-10-15T09:00:00Z", ready: false } }
+      : { status: 200, body: {} },
+  );
+  const workstations = card(panel, "Workstations");
+  await type(levelField(workstations), "7");
+  await type(reasonField(workstations), "Agreed in the review");
+  await click(button(workstations, "Stage change"));
+  await settle();
+
+  assert.deepEqual(sent, [
+    {
+      method: "POST",
+      path: "/api/changes",
+      body: {
+        targetKey: "mode::windows10::policy::p1",
+        targetName: "Mode",
+        settingKey: "mode::windows10",
+        policyId: "p1",
+        policyName: "Workstations",
+        targetKind: "existing",
+        ruleId: "manual",
+        from: "On\nLevel: 3",
+        to: "On\nLevel: 7",
+        toStructured: on(7),
+        reason: "Agreed in the review",
+      },
+    },
+  ]);
+  assert.match(textOf(card(panel, "Workstations")), /Staged · needs review/);
+  assert.match(textOf(card(panel, "Workstations")), /In the tenant: On, Level: 3/);
+  assert.doesNotMatch(textOf(card(panel, "Kiosks")), /Staged/);
+  assert.match(textOf(container), /Change staged/);
+
+  await click(button(card(panel, "Workstations"), "Revert"));
+  await click(button(card(panel, "Workstations"), "Revert"));
+  await settle();
+
+  assert.deepEqual(sent[1], { method: "DELETE", path: "/api/changes/9" });
+  assert.doesNotMatch(textOf(card(panel, "Workstations")), /Staged/);
+  // Back to what the tenant has, not left offering the reverted value as a fresh edit.
+  assert.equal(levelField(card(panel, "Workstations")).value, "3");
+  await unmount();
+});
+
+test("in the app: a new policy is sent as one, under the name it was given", async () => {
+  const { panel, sent, unmount } = await openApp((request) => ({
+    status: 200,
+    body: { ...request.body, id: 4, reviewedBy: "", stagedBy: "me", stagedByName: "Ada Example", createdAt: "2026-10-15T09:00:00Z", updatedAt: "2026-10-15T09:00:00Z", ready: false },
+  }));
+  await click(button(panel, "Stage to new policy"));
+  const name = panel.querySelector('input[aria-label="New policy name"]')!;
+  await type(name, "Kiosk hardening");
+  await click(button(name.closest("li")!, "Stage change"));
+  await settle();
+
+  assert.equal(sent.length, 1);
+  const body = sent[0].body!;
+  assert.match(String(body.targetKey), /^mode::windows10::new::[a-z0-9]+$/);
+  assert.deepEqual(
+    { ...body, targetKey: "" },
+    { targetKey: "", targetName: "Mode", settingKey: "mode::windows10", policyId: "", policyName: "Kiosk hardening", targetKind: "new", ruleId: "r1", from: "On\nLevel: 3", to: "On\nLevel: 5", toStructured: on(5), reason: "" },
+  );
+  // It joins the policies as a card of its own, marked as new.
+  assert.match(textOf(card(panel, "Kiosk hardening")), /New policy/);
+  assert.match(textOf(card(panel, "Kiosk hardening")), /Staged · needs review/);
+  await unmount();
+});
+
+test("in the app: a change the server turns down is not shown as staged, and its reason is", async () => {
+  const { container, panel, unmount } = await openApp(() => ({ status: 403, body: { error: "Your Intune role may not edit this policy." } }));
+  const workstations = card(panel, "Workstations");
+  await type(levelField(workstations), "7");
+  await click(button(workstations, "Stage change"));
+  await settle();
+
+  assert.match(textOf(container), /Your Intune role may not edit this policy\./);
+  assert.doesNotMatch(textOf(card(panel, "Workstations")), /Staged/);
+  // What was typed is still there to try again.
+  assert.equal(levelField(card(panel, "Workstations")).value, "7");
+  await unmount();
+});
