@@ -49,3 +49,48 @@ test("identityFromAccount: an Intune Administrator in Entra, by the ID token's o
   assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com" }), accessToken).role, "admin");
   assert.equal(identityFromAccount(account({ localAccountId: "oid-1", username: "a@x.com" })).role, "member");
 });
+
+test("sessions: one ends when it is as old as its cookie may get, and old ones are cleared when a new one starts", async () => {
+  const { createSessionStore } = await import("../../src/auth/webSession.js");
+  let now = 1_000;
+  const week = 7 * 24 * 60 * 60 * 1000;
+  const sessions = createSessionStore<string>(week, () => now);
+
+  sessions.start("a", "Ada");
+  assert.equal(sessions.get("a"), "Ada");
+  assert.equal(sessions.get("unknown"), undefined);
+  assert.equal(sessions.get(undefined), undefined);
+
+  now += week - 1;
+  assert.equal(sessions.get("a"), "Ada", "still good a moment before the week is up");
+  // Using a session doesn't make it last longer: its cookie has the same seven days.
+  now += 1;
+  assert.equal(sessions.get("a"), undefined);
+  assert.equal(sessions.size, 0, "asked for after its time, it is gone");
+
+  // Sessions nobody comes back for — a browser that was closed for good — go when the next person signs in.
+  sessions.start("b", "Bo");
+  sessions.start("c", "Cy");
+  now += week;
+  sessions.start("d", "Di");
+  assert.equal(sessions.size, 1);
+  assert.equal(sessions.get("d"), "Di");
+
+  sessions.end("d");
+  sessions.end(undefined);
+  assert.equal(sessions.get("d"), undefined);
+});
+
+test("sessions: only Entra saying the person must sign in again ends one — not Entra being out of reach", async () => {
+  const { signInEnded } = await import("../../src/auth/webSession.js");
+  const { InteractionRequiredAuthError, ServerError } = await import("@azure/msal-node");
+
+  // The account was disabled, or its sessions revoked: AADSTS50057 / AADSTS50173 come back as invalid_grant.
+  assert.equal(signInEnded(new InteractionRequiredAuthError("invalid_grant", "AADSTS50173: The provided grant has expired due to it being revoked.")), true);
+  assert.equal(signInEnded(new InteractionRequiredAuthError("interaction_required", "AADSTS50076: multi-factor authentication is required.")), true);
+
+  assert.equal(signInEnded(new ServerError("temporarily_unavailable", "AADSTS90033: A transient error has occurred.")), false);
+  assert.equal(signInEnded(new TypeError("fetch failed")), false);
+  assert.equal(signInEnded(new Error("invalid_grant")), false, "a message that only mentions it is not Entra saying so");
+  assert.equal(signInEnded(undefined), false);
+});

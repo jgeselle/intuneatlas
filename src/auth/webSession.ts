@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { type AccountInfo, CryptoProvider, PublicClientApplication } from "@azure/msal-node";
+import { type AccountInfo, CryptoProvider, InteractionRequiredAuthError, PublicClientApplication } from "@azure/msal-node";
 import { DELEGATED_SCOPES, WRITE_SCOPES } from "../config.js";
 import { createMsalCachePlugin } from "./tokenCache.js";
 import { type Role, effectiveRole } from "./roles.js";
@@ -51,6 +51,52 @@ export function identityFromAccount(account: AccountInfo, accessToken?: string):
 interface Session {
   identity: ViewerIdentity;
   account: AccountInfo;
+}
+
+/**
+ * The sessions a server holds, by the id in each browser's cookie. A
+ * session ends when it is ended (sign-out, or Entra no longer honouring
+ * the sign-in) and when it is as old as its cookie is allowed to get — the
+ * browser has dropped the cookie by then, and an id that still worked
+ * would only be of use to someone who had copied it. Old ones are cleared
+ * out whenever a new one starts, so the map doesn't grow for as long as
+ * the server runs.
+ */
+export function createSessionStore<S>(maxAgeMs: number, now: () => number = Date.now) {
+  const sessions = new Map<string, { value: S; startedAt: number }>();
+  const expired = (startedAt: number) => now() - startedAt >= maxAgeMs;
+  return {
+    start(id: string, value: S): void {
+      for (const [other, held] of sessions) if (expired(held.startedAt)) sessions.delete(other);
+      sessions.set(id, { value, startedAt: now() });
+    },
+    get(id: string | undefined): S | undefined {
+      const held = id ? sessions.get(id) : undefined;
+      if (!held) return undefined;
+      if (expired(held.startedAt)) {
+        sessions.delete(id!);
+        return undefined;
+      }
+      return held.value;
+    },
+    end(id: string | undefined): void {
+      if (id) sessions.delete(id);
+    },
+    get size(): number {
+      return sessions.size;
+    },
+  };
+}
+
+/**
+ * Whether a failed silent token request means the sign-in itself is over
+ * — the account disabled or deleted, its sessions revoked, the refresh
+ * token expired, a Conditional Access rule now wanting more — as opposed
+ * to Entra not being reachable just now. Entra says the first as "the
+ * person has to sign in again", which MSAL raises as this error.
+ */
+export function signInEnded(error: unknown): boolean {
+  return error instanceof InteractionRequiredAuthError;
 }
 
 interface PendingLogin {
@@ -141,7 +187,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
   // a server restart, cheaply — see trySilentLogin), but the underlying
   // Graph tokens they point at persist via cachePlugin above when available.
   const pendingLogins = new Map<string, PendingLogin>();
-  const sessions = new Map<string, Session>();
+  const sessions = createSessionStore<Session>(SESSION_MAX_AGE_SECONDS * 1000);
 
   function prunePendingLogins(): void {
     const cutoff = Date.now() - PENDING_LOGIN_TTL_MS;
@@ -153,7 +199,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
   function startSession(account: AccountInfo, accessToken?: string): { sessionId: string; identity: ViewerIdentity } {
     const identity = identityFromAccount(account, accessToken);
     const sessionId = randomBytes(24).toString("hex");
-    sessions.set(sessionId, { identity, account });
+    sessions.start(sessionId, { identity, account });
     return { sessionId, identity };
   }
 
@@ -214,7 +260,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
 
     async getSession(cookieHeader) {
       const sessionId = readCookie(cookieHeader, SESSION_COOKIE);
-      const session = sessionId ? sessions.get(sessionId) : undefined;
+      const session = sessions.get(sessionId);
       if (!session) return undefined;
       try {
         const result = await msal.acquireTokenSilent({ account: session.account, scopes: DELEGATED_SCOPES });
@@ -222,16 +268,22 @@ export async function createWebSessionManager(tenantId: string, clientId: string
           session.account = result.account;
           session.identity = identityFromAccount(result.account, result.accessToken);
         }
-      } catch {
-        // Refresh failed (offline, revoked, transient) — fall back to the
-        // identity already on file rather than failing the request.
+      } catch (error) {
+        // Entra no longer honours this sign-in (the account was disabled, its access revoked, the
+        // refresh token ran out): the session ends with it, and the browser is sent to sign in again.
+        if (signInEnded(error)) {
+          sessions.end(sessionId);
+          return undefined;
+        }
+        // Anything else — Entra not reachable, a hiccup — says nothing about the person:
+        // the identity already on file stands rather than failing the request.
       }
       return session.identity;
     },
 
     async getGraphToken(cookieHeader) {
       const sessionId = readCookie(cookieHeader, SESSION_COOKIE);
-      const session = sessionId ? sessions.get(sessionId) : undefined;
+      const session = sessions.get(sessionId);
       if (!session) return undefined;
       try {
         const result = await msal.acquireTokenSilent({ account: session.account, scopes: DELEGATED_SCOPES });
@@ -243,7 +295,7 @@ export async function createWebSessionManager(tenantId: string, clientId: string
 
     async getWriteToken(cookieHeader) {
       const sessionId = readCookie(cookieHeader, SESSION_COOKIE);
-      const session = sessionId ? sessions.get(sessionId) : undefined;
+      const session = sessions.get(sessionId);
       if (!session) return undefined;
       try {
         // The sign-in's refresh token is good for any permission the app registration has been
@@ -257,8 +309,8 @@ export async function createWebSessionManager(tenantId: string, clientId: string
 
     async signOut(cookieHeader) {
       const sessionId = readCookie(cookieHeader, SESSION_COOKIE);
-      const session = sessionId ? sessions.get(sessionId) : undefined;
-      if (sessionId) sessions.delete(sessionId);
+      const session = sessions.get(sessionId);
+      sessions.end(sessionId);
       if (session) {
         try {
           await msal.getTokenCache().removeAccount(session.account);
