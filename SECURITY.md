@@ -26,7 +26,7 @@ A useful report includes:
 - the IntuneAtlas version, and how it runs (on your own machine, shared
   on your own server, or on Azure Container Apps);
 - what someone could do, and what they would need first (for example,
-  a signed-in Viewer, or no sign-in at all);
+  someone signed in without an admin role, or no sign-in at all);
 - the steps to reproduce it, as small as you can make them.
 
 Please leave real tenant data, tokens and secrets out of the report.
@@ -47,11 +47,17 @@ else. With your permission you'll be credited in the advisory.
 ## What's in scope
 
 IntuneAtlas reads a Microsoft Intune tenant through Microsoft Graph and,
-when an Admin pushes a reviewed change, writes to it. Worth reporting:
+when someone pushes a reviewed change, writes to it. It has no roles of
+its own: what a person sees, and what a push of theirs may change, is
+decided by their Intune role. Only an Intune Administrator or Global
+Administrator may manage baselines, change the app's settings, or edit
+and remove what other people made. Worth reporting:
 
-- anything that lets a signed-in person do more than their IntuneAtlas
-  role (Viewer, Contributor, Admin) allows, such as staging, reviewing
-  or pushing without the right role;
+- anything that lets a signed-in person do what is reserved for those
+  administrators, or change or remove another person's note or staged
+  change without being one;
+- anything that lets a push change more than the pusher's own Intune
+  role allows;
 - anything that lets someone see policies their own Intune role doesn't
   show them on a shared instance;
 - anything that writes to the tenant other than the reviewed change
