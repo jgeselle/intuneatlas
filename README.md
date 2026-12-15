@@ -13,12 +13,16 @@ no devices, and differences from a baseline are shown alongside. It covers
 configuration and compliance policies, for the whole tenant or for one group.
 
 <p>
-  <img src="./screenshots/overview.png" width="49%" alt="Overview: counts of settings, compliance policies and conflicts, and a list of settings to fix first" />
-  <img src="./screenshots/settings.png" width="49%" alt="Settings list narrowed to one group: each setting with its policy, value and state, grouped by category" />
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/overview-dark.png" /><img src="./screenshots/overview.png" width="49%" alt="Overview: counts of settings, compliance policies and conflicts, and a list of settings to fix first" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/settings-dark.png" /><img src="./screenshots/settings.png" width="49%" alt="Settings list narrowed to one group: each setting with its policy, value and state, grouped by category" /></picture>
 </p>
 <p>
-  <img src="./screenshots/setting.png" width="49%" alt="A setting opened: the policies that set it with editable values, and what the active baseline expects" />
-  <img src="./screenshots/compliance.png" width="49%" alt="Compliance: what compliance policies demand, setting by setting, checked against a baseline" />
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/setting-dark.png" /><img src="./screenshots/setting.png" width="49%" alt="A setting opened: the policy that sets it with an editable value, a staged change, and what the active baseline expects" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/compliance-dark.png" /><img src="./screenshots/compliance.png" width="49%" alt="Compliance: what compliance policies demand, setting by setting, checked against a baseline" /></picture>
+</p>
+<p>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/changes-dark.png" /><img src="./screenshots/changes.png" width="49%" alt="Changes, with the sidebar collapsed: one staged change reviewed and ready to push, one waiting for review" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./screenshots/baselines-dark.png" /><img src="./screenshots/baselines.png" width="49%" alt="Baselines: adding a baseline, and how the tenant measures against the one loaded" /></picture>
 </p>
 
 **Status: early.** Scanning, baselines, per-group views, reviewed changes and
