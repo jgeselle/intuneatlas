@@ -10,4 +10,4 @@ crons = ["*/10 * * * *"]
 # The same KV namespace the Pages project binds as LIVE (see README.md).
 [[kv_namespaces]]
 binding = "LIVE"
-id = "REPLACE_WITH_THE_NAMESPACE_ID"
+id = "c76ff1e1a9fe46d3b5f33271c0f3cb64"
