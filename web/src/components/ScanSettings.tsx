@@ -92,14 +92,16 @@ function ScanSettings({ scansKept, onChange, up = false, onOpenChange }: ScanSet
       {portalIf(
         up,
         <>
-          {open && <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />}
+          {/* Over the sidebar too when the panel is out in the page: a click anywhere but the panel closes it. */}
+      {open && <div className={"fixed inset-0 " + (up ? "z-40" : "z-30")} onClick={() => setOpen(false)} />}
           <div
             role="group"
             aria-label="Settings"
             aria-hidden={!open}
             style={up ? (place ?? { bottom: 0, left: 0 }) : undefined}
             className={
-              "z-40 w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-stone-200 bg-surface p-3 text-xs text-stone-900 shadow-xl transition duration-150 ease-out " +
+              (up ? "z-50 " : "z-40 ") +
+          "w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-stone-200 bg-surface p-3 text-xs text-stone-900 shadow-xl transition duration-150 ease-out " +
               (up ? "fixed origin-bottom-left " : "absolute right-0 mt-2 origin-top-right ") +
               (open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0 " + (up ? "translate-y-1.5" : "-translate-y-1.5"))
             }
@@ -110,7 +112,7 @@ function ScanSettings({ scansKept, onChange, up = false, onOpenChange }: ScanSet
             </div>
             {/* Two lines whichever is chosen, so the panel keeps its height. */}
             <p className="mt-2 min-h-8 text-balance leading-4 text-stone-500">
-              {shown === ALL_SCANS ? "No scan is ever emptied." : "Older scans are emptied for good at the next scan."} The change history stays.
+              {shown === ALL_SCANS ? "No snapshots are deleted." : "Older snapshots are deleted at the next scan."} Change history is retained.
             </p>
           </div>
         </>,

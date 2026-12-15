@@ -96,13 +96,15 @@ function AccountMenu({ session, tenant, up = false, full = false, textClassName 
       {portalIf(
         up,
         <>
-      {open && <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />}
+      {/* Over the sidebar too when the panel is out in the page: a click anywhere but the panel closes it. */}
+      {open && <div className={"fixed inset-0 " + (up ? "z-40" : "z-30")} onClick={() => setOpen(false)} />}
       {/* Always mounted (not `{open && ...}`) so the close transition below
           can actually play instead of the panel just vanishing. */}
       <div
         style={up ? (place ?? { bottom: 0, left: 0 }) : undefined}
         className={
-          "z-40 w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-stone-200 bg-surface p-3 text-stone-900 shadow-xl transition duration-150 ease-out " +
+          (up ? "z-50 " : "z-40 ") +
+          "w-[min(18rem,calc(100vw-1.5rem))] rounded-lg border border-stone-200 bg-surface p-3 text-stone-900 shadow-xl transition duration-150 ease-out " +
           // "up" opens from the sidebar footer, out over the page; the top-bar placement hangs below its button.
           (up ? "fixed origin-bottom-left " : "absolute right-0 mt-2 origin-top-right ") +
           (open
