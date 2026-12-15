@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { GearSix } from "@phosphor-icons/react";
+import { Segmented } from "./bits.js";
 
 /** As the server's ALL_SCANS (src/storage/retention.ts): no scan is ever removed. */
 const ALL_SCANS = 0;
@@ -57,10 +58,15 @@ function ScanSettings({ scansKept, onChange, up = false, onOpenChange }: ScanSet
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  // Shown as chosen at once, so the switch moves with the click; put back if it couldn't be saved.
+  const [pending, setPending] = useState<number | null>(null);
+  const shown = pending ?? scansKept;
   async function choose(kept: number) {
     if (kept === scansKept || saving) return;
     setSaving(true);
+    setPending(kept);
     await onChange(kept);
+    setPending(null);
     setSaving(false);
   }
 
@@ -99,29 +105,12 @@ function ScanSettings({ scansKept, onChange, up = false, onOpenChange }: ScanSet
             }
           >
             <div className="text-stone-500">Scans kept</div>
-            <div className="mt-1.5 grid auto-cols-fr grid-flow-col rounded-md bg-stone-100 p-0.5" role="radiogroup" aria-label="Scans kept">
-              {choices.map((kept) => (
-                <button
-                  key={kept}
-                  type="button"
-                  role="radio"
-                  aria-checked={kept === scansKept}
-                  disabled={saving}
-                  onClick={() => choose(kept)}
-                  className={
-                    "rounded px-2 py-1 tabular-nums focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-500 " +
-                    (kept === scansKept ? "bg-surface font-medium text-stone-900 shadow-sm" : "text-stone-500 hover:text-stone-700")
-                  }
-                >
-                  {labelOf(kept)}
-                </button>
-              ))}
+            <div className="mt-1.5">
+              <Segmented label="Scans kept" options={choices.map((kept) => ({ value: kept, label: labelOf(kept) }))} value={shown} onChange={choose} disabled={saving} />
             </div>
-            <p className="mt-2 leading-relaxed text-stone-500">
-              {scansKept === ALL_SCANS
-                ? "Every scan is kept in full."
-                : `The last ${scansKept} scans are kept in full. Older ones are emptied when the next scan is stored, which can't be undone.`}{" "}
-              The history of changes is kept either way.
+            {/* Two lines whichever is chosen, so the panel keeps its height. */}
+            <p className="mt-2 min-h-8 text-balance leading-4 text-stone-500">
+              {shown === ALL_SCANS ? "No scan is ever emptied." : "Older scans are emptied for good at the next scan."} The change history stays.
             </p>
           </div>
         </>,

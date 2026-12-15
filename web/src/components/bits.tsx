@@ -557,6 +557,43 @@ function Stat({ label, value, sub, icon: Icon }: { label: string; value: number;
 }
 
 /**
+ * A choice of a few, side by side, with the chosen one raised — and the
+ * raised part sliding to the next choice instead of jumping there. The
+ * choices share the width equally, which is what lets one sliding piece
+ * stand behind any of them.
+ */
+function Segmented<T extends string | number>({ label, options, value, onChange, disabled = false }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (value: T) => void; disabled?: boolean }) {
+  const index = options.findIndex((option) => option.value === value);
+  return (
+    <div className="relative grid auto-cols-fr grid-flow-col rounded-md bg-stone-100 p-0.5" role="radiogroup" aria-label={label}>
+      {index !== -1 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0.5 left-0.5 rounded bg-surface shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
+          style={{ width: `calc((100% - 0.25rem) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+        />
+      )}
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={option.value === value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+          className={
+            "relative rounded px-2 py-1 tabular-nums transition-colors duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-500 " +
+            (option.value === value ? "font-medium text-stone-900" : "text-stone-500 hover:text-stone-700")
+          }
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Revert, asked once more: a staged change that's reverted is gone, with
  * no trace, so one stray click shouldn't do it. The first click turns the
  * button into the question; Escape or Keep takes it back.
@@ -591,4 +628,4 @@ function RevertButton({ onRevert, className = "", compact = false }: { onRevert:
   );
 }
 
-export { RevertButton, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, Stat, ValueDisplay, dayLabel };
+export { RevertButton, Segmented, Chip, Empty, PageSubtitle, SeverityChip, Diff, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, Stat, ValueDisplay, dayLabel };

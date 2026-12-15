@@ -487,7 +487,7 @@ test("in the app: an admin chooses how many scans are kept, and the choice is se
   const chosen = () => [...panel.querySelectorAll('[role="radio"]')].filter((r) => r.getAttribute("aria-checked") === "true").map(textOf);
   assert.deepEqual([...panel.querySelectorAll('[role="radio"]')].map(textOf), ["5", "10", "30", "All"]);
   assert.deepEqual(chosen(), ["10"]);
-  assert.match(textOf(panel), /The last 10 scans are kept in full\..*can't be undone\. The history of changes is kept either way\./);
+  assert.match(textOf(panel), /Older scans are emptied for good at the next scan\. The change history stays\./);
 
   await click(button(panel, "30"));
   await settle();
@@ -497,7 +497,7 @@ test("in the app: an admin chooses how many scans are kept, and the choice is se
   await click(button(panel, "All"));
   await settle();
   assert.deepEqual(sent[1].body, { scansKept: 0 });
-  assert.match(textOf(panel), /Every scan is kept in full\. The history of changes is kept either way\./);
+  assert.match(textOf(panel), /No scan is ever emptied\. The change history stays\./);
   await unmount();
 });
 

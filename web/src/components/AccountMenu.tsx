@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import { CaretDown, SignOut } from "@phosphor-icons/react";
 import { initialsOf } from "../lib/format.js";
+import { Segmented } from "./bits.js";
 import { setThemeChoice, themeChoice, type ThemeChoice } from "../lib/theme.js";
 import type { Session } from "../types.js";
 
@@ -177,25 +178,16 @@ function Appearance() {
   return (
     <div className="mt-3 border-t border-stone-100 pt-3 text-xs">
       <div className="text-stone-500">Appearance</div>
-      <div className="mt-1.5 grid grid-cols-3 rounded-md bg-stone-100 p-0.5" role="radiogroup" aria-label="Appearance">
-        {APPEARANCES.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={choice === value}
-            onClick={() => {
-              setThemeChoice(value);
-              setChoice(value);
-            }}
-            className={
-              "rounded px-2 py-1 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-500 " +
-              (choice === value ? "bg-surface font-medium text-stone-900 shadow-sm" : "text-stone-500 hover:text-stone-700")
-            }
-          >
-            {label}
-          </button>
-        ))}
+      <div className="mt-1.5">
+        <Segmented
+          label="Appearance"
+          options={APPEARANCES.map(([value, label]) => ({ value, label }))}
+          value={choice}
+          onChange={(value) => {
+            setThemeChoice(value);
+            setChoice(value);
+          }}
+        />
       </div>
     </div>
   );
