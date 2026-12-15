@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ArrowsClockwise } from "@phosphor-icons/react";
+import { useState, type ReactNode } from "react";
+import { ArrowsClockwise, Info, X } from "@phosphor-icons/react";
 import { sinceLabel } from "../lib/format.js";
 
 interface SyncControlProps {
@@ -28,10 +28,10 @@ const KIND_LABELS: Record<string, string> = {
 const counted = (count: number | undefined, one: string, many: string) => (count ? [`${count} ${count === 1 ? one : many}`] : []);
 
 /**
- * "Not read: compliance policies and 2 Administrative Templates profiles" — what the last scan's role
- * couldn't read, and what the scan doesn't read at all. A setting configured only there shows as Missing.
+ * "compliance policies and 2 Administrative Templates profiles" — what the last scan's role couldn't
+ * read, and what the scan doesn't read at all. A setting configured only there shows as Missing.
  */
-function notReadLabel(kinds: string[], notScanned: NonNullable<SyncControlProps["notScanned"]>): string {
+function notReadList(kinds: string[], notScanned: NonNullable<SyncControlProps["notScanned"]>): string {
   const labels = [
     ...kinds.map((kind) => KIND_LABELS[kind] ?? kind),
     ...counted(notScanned.intents, "security baseline or Endpoint Security policy from an older template", "security baseline and Endpoint Security policies from older templates"),
@@ -39,14 +39,62 @@ function notReadLabel(kinds: string[], notScanned: NonNullable<SyncControlProps[
     ...counted(notScanned.otherProfiles, "device configuration profile of another type", "device configuration profiles of other types"),
   ];
   if (labels.length === 0) return "";
-  return "Not read: " + (labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0]);
+  return labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0];
+}
+
+const DISMISSED_KEY = "intuneatlas.not-read-dismissed";
+/** What was dismissed, for which tenant — so the card comes back when a scan leaves something else unread. */
+function dismissedNotRead(): string {
+  try {
+    return window.localStorage.getItem(DISMISSED_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * What the last scan didn't read, as a card above the sync status that can
+ * be put away with its ×. Put away, it stays away — across reloads, in this
+ * browser — until a scan leaves something different unread. The Missing
+ * count on the Settings page keeps saying how many policies weren't read.
+ */
+function NotReadCard({ tenant, unreadable = [], notScanned = {} }: { tenant: string; unreadable?: string[]; notScanned?: SyncControlProps["notScanned"] }) {
+  const list = notReadList(unreadable, notScanned);
+  const mark = tenant + "\n" + list;
+  const [dismissed, setDismissed] = useState(dismissedNotRead);
+  if (!list || dismissed === mark) return null;
+  return (
+    <div role="note" className="relative rounded-md bg-teal-950/40 px-2.5 py-2 text-xs ring-1 ring-inset ring-teal-800">
+      <div className="flex items-center gap-1.5 pr-5 font-medium text-amber-300">
+        <Info weight="bold" className="h-3.5 w-3.5 shrink-0" />
+        Not read
+      </div>
+      <p className="mt-1 leading-relaxed text-teal-100">{list.charAt(0).toUpperCase() + list.slice(1)}</p>
+      <button
+        type="button"
+        aria-label="Dismiss"
+        title="Dismiss"
+        onClick={() => {
+          try {
+            window.localStorage.setItem(DISMISSED_KEY, mark);
+          } catch {
+            // Without storage it is put away until the page is loaded again.
+          }
+          setDismissed(mark);
+        }}
+        className="absolute right-1 top-1 rounded p-1 text-teal-300 hover:bg-teal-800 hover:text-teal-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300"
+      >
+        <X weight="bold" className="h-3 w-3" />
+      </button>
+    </div>
+  );
 }
 
 function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [], notScanned = {}, beside }: SyncControlProps) {
   const dot = syncing ? "animate-pulse bg-teal-300" : syncedAgo >= 60 ? "bg-amber-400" : "bg-teal-400";
   const disabled = syncing || !canSync;
   const deniedTitle = "Sign in to scan the tenant.";
-  const notRead = notReadLabel(unreadable, notScanned);
+  const notRead = notReadList(unreadable, notScanned);
 
   if (compact) {
     return (
@@ -54,7 +102,7 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
         onClick={onSync}
         disabled={disabled}
         aria-label={syncing ? "Syncing" : "Sync tenant"}
-        title={!canSync ? deniedTitle : syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo) + (notRead ? ". " + notRead : "")}
+        title={!canSync ? deniedTitle : syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo) + (notRead ? ". Not read: " + notRead : "")}
         className="relative rounded-md p-1.5 text-teal-100 hover:bg-teal-800 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300 disabled:text-teal-400"
       >
         <ArrowsClockwise weight="bold" className={"h-4 w-4 " + (syncing ? "animate-spin" : "")} />
@@ -69,7 +117,6 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
         <span className={"h-1.5 w-1.5 shrink-0 rounded-full " + dot} />
         <span className="min-w-0 truncate text-xs text-teal-300">{syncing ? "Reading tenant…" : "Synced " + sinceLabel(syncedAgo)}</span>
       </div>
-      {notRead && !syncing && <div className={"mt-1 px-1 text-xs text-amber-300 transition-opacity duration-200 " + (statusVisible ? "opacity-100" : "opacity-0")}>{notRead}</div>}
       <div className="mt-2 flex items-center gap-1.5">
         <button
           onClick={onSync}
@@ -86,4 +133,4 @@ function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisibl
   );
 }
 
-export { SyncControl };
+export { SyncControl, NotReadCard };

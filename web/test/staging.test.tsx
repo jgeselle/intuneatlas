@@ -487,7 +487,7 @@ test("in the app: an admin chooses how many scans are kept, and the choice is se
   const chosen = () => [...panel.querySelectorAll('[role="radio"]')].filter((r) => r.getAttribute("aria-checked") === "true").map(textOf);
   assert.deepEqual([...panel.querySelectorAll('[role="radio"]')].map(textOf), ["5", "10", "30", "All"]);
   assert.deepEqual(chosen(), ["10"]);
-  assert.match(textOf(panel), /Older snapshots are deleted at the next scan\. Change history is retained\./);
+  assert.match(textOf(panel), /Older scans are deleted at the next scan\. Change history is retained\./);
 
   await click(button(panel, "30"));
   await settle();
@@ -497,7 +497,7 @@ test("in the app: an admin chooses how many scans are kept, and the choice is se
   await click(button(panel, "All"));
   await settle();
   assert.deepEqual(sent[1].body, { scansKept: 0 });
-  assert.match(textOf(panel), /No snapshots are deleted\. Change history is retained\./);
+  assert.match(textOf(panel), /No scans are deleted\. Change history is retained\./);
   await unmount();
 });
 
@@ -518,4 +518,42 @@ test("in the app: someone who isn't an admin has no settings button", async () =
   assert.equal(buttons(container, "Settings").length, 0);
   assert.equal(buttons(container, "Sync now").length, 1);
   await unmount();
+});
+
+// ------------------------------------------------------------------------
+// The "Not read" card above the sync status
+// ------------------------------------------------------------------------
+
+test("in the app: what the scan didn't read is a card that can be put away, and stays away until it says something else", async () => {
+  const unread = (administrativeTemplates: number): Report => ({ ...report, notScanned: { administrativeTemplates, otherProfiles: 21 } });
+  const show = async (shown: Report) => {
+    globalThis.fetch = (async () => new Response("[]", { headers: { "Content-Type": "application/json" } })) as typeof fetch;
+    visit("/");
+    const app = await mount(<App initialReport={shown} session={as("admin")} />);
+    await settle();
+    return app;
+  };
+  window.localStorage.clear();
+
+  const first = await show(unread(6));
+  const cardOf = (within: Element) => within.querySelector<HTMLElement>('[role="note"]');
+  assert.equal(textOf(cardOf(first.container)!), "Not read6 Administrative Templates profiles and 21 device configuration profiles of other types");
+  await click(button(cardOf(first.container)!, "Dismiss"));
+  assert.equal(cardOf(first.container), null);
+  await first.unmount();
+
+  // Loaded again, with the same things unread: still put away.
+  const again = await show(unread(6));
+  assert.equal(cardOf(again.container), null);
+  await again.unmount();
+
+  // A scan that leaves something else unread brings it back.
+  const changed = await show(unread(7));
+  assert.match(textOf(cardOf(changed.container)!), /7 Administrative Templates profiles/);
+  await changed.unmount();
+
+  // Nothing unread: no card at all.
+  const none = await show(report);
+  assert.equal(cardOf(none.container), null);
+  await none.unmount();
 });

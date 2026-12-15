@@ -6,7 +6,7 @@ import { buildSettingIndex } from "../../src/scan/index.js";
 import type { RawPolicy } from "../../src/scan/types.js";
 import { BaselineReleaseList } from "../src/components/bits.js";
 import { SettingDrawer } from "../src/components/SettingDrawer.js";
-import { SyncControl } from "../src/components/SyncControl.js";
+import { NotReadCard, SyncControl } from "../src/components/SyncControl.js";
 import { ConnectScreen } from "../src/ConnectScreen.js";
 import type { Change, RawSimplePolicy, Role, Session, SettingIndexEntry } from "../src/types.js";
 import { Baselines } from "../src/views/Baselines.js";
@@ -204,17 +204,23 @@ test("a policy the last scan didn't see says when it was last seen; one it did, 
   assert.doesNotMatch(drawer(as("member")), /Last seen/);
 });
 
-test("the sync status names the kinds of policy the last scan couldn't read", () => {
-  const html = renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance", "enrollment"]} />);
-  assert.match(html, /Not read: compliance policies and enrollment configurations/);
-  assert.doesNotMatch(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} />), /Not read/);
+test("the card above the sync status names the kinds of policy the last scan couldn't read", () => {
+  const html = renderToString(<NotReadCard tenant="contoso" unreadable={["compliance", "enrollment"]} />);
+  assert.match(html, /Not read/);
+  assert.match(html, /Compliance policies and enrollment configurations/);
+  assert.match(html, /aria-label="Dismiss"/);
+  // Nothing left unread: no card. And the sync status itself no longer carries the line.
+  assert.equal(renderToString(<NotReadCard tenant="contoso" />), "");
+  assert.doesNotMatch(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance"]} />), /Not read/);
+  // The icon-only sync button, which has no room for a card, still says it in its tooltip.
+  assert.match(renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance"]} compact />), /Not read: compliance policies/);
 });
 
-test("the sync status counts the policies the scan doesn't read at all", () => {
-  const html = renderToString(<SyncControl syncing={false} syncedAgo={5} onSync={nothing} unreadable={["compliance"]} notScanned={{ intents: 2, administrativeTemplates: 1, otherProfiles: 4 }} />);
+test("the card counts the policies the scan doesn't read at all", () => {
+  const html = renderToString(<NotReadCard tenant="contoso" unreadable={["compliance"]} notScanned={{ intents: 2, administrativeTemplates: 1, otherProfiles: 4 }} />);
   assert.match(
     html,
-    /Not read: compliance policies, 2 security baseline and Endpoint Security policies from older templates, 1 Administrative Templates profile and 4 device configuration profiles of other types/,
+    /Compliance policies, 2 security baseline and Endpoint Security policies from older templates, 1 Administrative Templates profile and 4 device configuration profiles of other types/,
   );
 });
 

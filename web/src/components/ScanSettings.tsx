@@ -112,7 +112,7 @@ function ScanSettings({ scansKept, onChange, up = false, onOpenChange }: ScanSet
             </div>
             {/* Two lines whichever is chosen, so the panel keeps its height. */}
             <p className="mt-2 min-h-8 text-balance leading-4 text-stone-500">
-              {shown === ALL_SCANS ? "No snapshots are deleted." : "Older snapshots are deleted at the next scan."} Change history is retained.
+              {shown === ALL_SCANS ? "No scans are deleted." : "Older scans are deleted at the next scan."} Change history is retained.
             </p>
           </div>
         </>,

@@ -9,7 +9,7 @@ import {
   CaretDoubleLeft,
 } from "@phosphor-icons/react";
 import { ConnectScreen } from "./ConnectScreen.js";
-import { SyncControl } from "./components/SyncControl.js";
+import { NotReadCard, SyncControl } from "./components/SyncControl.js";
 import { ScanSettings } from "./components/ScanSettings.js";
 import { AccountMenu } from "./components/AccountMenu.js";
 import { SettingDrawer } from "./components/SettingDrawer.js";
@@ -761,8 +761,12 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
           })}
         </nav>
 
-        {/* wide layouts: sync and identity settle at the foot of the rail */}
-        <div className="mt-auto hidden border-t border-teal-800 px-3 py-3 lg:block">
+        {/* wide layouts: what the scan left unread, then sync and identity, settle at the foot of the rail */}
+        <div className="mt-auto hidden lg:block">
+        <div className={"px-3 pb-3 empty:hidden " + (railCollapsed && !syncFullShown ? "hidden" : "")}>
+          <NotReadCard tenant={report.tenant} unreadable={report.unreadable} notScanned={report.notScanned} />
+        </div>
+        <div className="border-t border-teal-800 px-3 py-3">
           <div className={"justify-center " + (railCollapsed && !syncFullShown ? "flex" : "hidden")}>
             <SyncControl syncing={syncing} syncedAgo={syncedAgo} onSync={resync} canSync={canScan} unreadable={report.unreadable} notScanned={report.notScanned} compact />
           </div>
@@ -790,6 +794,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
               />
             </div>
           )}
+        </div>
         </div>
       </aside>
 
