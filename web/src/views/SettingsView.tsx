@@ -254,7 +254,7 @@ function SettingsView({
                         </div>
                       </div>
                       {/* Fixed width: the chip's own width varies with its label, which would otherwise shift the value column row by row. */}
-                      <div className="flex w-28 shrink-0 justify-end">
+                      <div className="flex w-36 shrink-0 justify-end">
                         <Chip className={STATE_STYLE[item.entry.state]}>{item.entry.state}</Chip>
                       </div>
                     </button>
