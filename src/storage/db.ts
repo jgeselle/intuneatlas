@@ -11,9 +11,9 @@ let db: DatabaseSync | undefined;
 /**
  * Singleton connection to the tool's local state store — scan snapshots,
  * scan history, notes, and small persisted config (e.g. the saved client
- * ID). Baselines stay separate, plain YAML files (rules a human authors and
- * reviews via git, not tool-managed state); this is only for what the tool
- * itself writes.
+ * ID). Baselines stay separate, as files: policies exported from Intune,
+ * with an optional baseline.yml beside them (see src/baselines/dirs.ts).
+ * This is only for what the tool itself writes.
  */
 export function getDb(): DatabaseSync {
   if (db) return db;

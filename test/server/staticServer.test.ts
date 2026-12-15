@@ -897,3 +897,43 @@ test("history: the tenant-wide log comes a page at a time with what to narrow it
     server.close();
   }
 });
+
+// ------------------------------------------------------------------------
+// The catch-all: a page that isn't there is a 404, a failure of the
+// server's own is a 500
+// ------------------------------------------------------------------------
+
+test("catch-all: a missing page is 404, but the server's own failure answers 500", async () => {
+  const port = 18893;
+  const identity: ViewerIdentity = { id: "oid", name: "Alex", email: "a@x.com", role: "admin" };
+  let broken = false;
+  const { server } = await startServer({
+    report: null,
+    host: "127.0.0.1",
+    startPort: port,
+    session: mockSession({
+      getSession: async () => {
+        if (broken) throw new Error("the session store fell over");
+        return identity;
+      },
+    }),
+  });
+  const originalError = console.error;
+  const logged: unknown[] = [];
+  console.error = (...args: unknown[]) => void logged.push(args);
+  try {
+    const missing = await fetch(`http://127.0.0.1:${port}/assets/no-such-file.js`);
+    assert.equal(missing.status, 404);
+    assert.equal(await missing.text(), "Not found");
+    assert.equal(logged.length, 0);
+
+    broken = true;
+    const failed = await fetch(`http://127.0.0.1:${port}/assets/no-such-file.js`);
+    assert.equal(failed.status, 500);
+    assert.doesNotMatch(await failed.text(), /session store/);
+    assert.equal(logged.length, 1);
+  } finally {
+    console.error = originalError;
+    server.close();
+  }
+});

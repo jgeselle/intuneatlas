@@ -248,14 +248,21 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
       await serveStatic(req, res, () => currentReport, viewer, options.onEvaluateForViewer, options.version);
     } catch (err) {
       // serveStatic's readFile throwing ENOENT for a genuinely missing
-      // static asset is the routine, expected case this 404 exists for —
+      // static asset is the routine, expected case the 404 exists for —
       // not worth logging. Anything else reaching here is a real bug
-      // (in this handler or something it calls) masquerading as a plain
-      // 404 with zero visibility into what actually happened.
-      const isMissingAsset = typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT";
+      // (in this handler or something it calls): logged, and answered as
+      // the server's own failure, so nobody goes looking for a missing page.
+      // A path that is a folder, runs through a file, or can't name a file at all is just as much "no such page".
+      const isMissingAsset =
+        typeof err === "object" && err !== null && "code" in err && ["ENOENT", "EISDIR", "ENOTDIR", "ENAMETOOLONG", "ERR_INVALID_ARG_VALUE"].includes(String(err.code));
       if (!isMissingAsset) logRequestError(err);
-      res.writeHead(404, { "Content-Type": "text/plain" });
-      res.end("Not found");
+      // A handler that failed after it began answering has sent its status already.
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      res.writeHead(isMissingAsset ? 404 : 500, { "Content-Type": "text/plain" });
+      res.end(isMissingAsset ? "Not found" : "Something went wrong on the server. Its log has the details.");
     }
   });
 
