@@ -119,7 +119,10 @@ export interface StartServerOptions {
     writeToken: string,
     viewer: ViewerIdentity,
     report: HeldReport | null,
+    scopeTagIds?: string[],
   ) => Promise<{ closed: Array<{ targetKey: string }>; policyName: string; created: boolean; report?: HeldReport }>;
+  /** The scope tags the person behind this token can give a new policy, and which to start from (see push/scopeTags.ts). */
+  scopeTagChoices?: (graphToken: string) => Promise<{ tags: Array<{ id: string; name: string }>; preselected: string[] }>;
   /** Looks up who staged a change, for the editChange/revertChange ownership check — undefined if the id doesn't exist. */
   getChangeById?: (id: number) => { stagedBy: string } | undefined;
   /**

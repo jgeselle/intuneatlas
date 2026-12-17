@@ -521,6 +521,53 @@ test("in the app: a change the server turns down is not shown as staged, and its
 // ------------------------------------------------------------------------
 
 /** The settings panels in the page — one beside "Sync now" in the sidebar, one in the narrow layout's top bar. */
+/** The Changes page with one new policy ready to be created, and a server that offers these scope tags. */
+async function openNewPolicy(scopeTags: { tags: Array<{ id: string; name: string }>; preselected: string[] }) {
+  const pushed: Array<Record<string, unknown>> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input);
+    const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    if (path === "/api/scope-tags") return answer(scopeTags);
+    if (path.endsWith("/push")) {
+      pushed.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return answer({ closed: ["mode::windows10::new::k1"], created: true, policyName: "Kiosk hardening" });
+    }
+    return answer(path.startsWith("/api/reminders") ? { reminders: [] } : { events: [] });
+  }) as typeof fetch;
+  const change = staged({ id: 4, targetKey: "mode::windows10::new::k1", policyId: "", policyName: "Kiosk hardening", targetKind: "new", reviewedBy: "Grace Example", ready: true });
+  visit("/?page=changes");
+  const app = await mount(<App initialReport={{ ...report, changes: { [change.targetKey]: change } }} session={as("admin")} />);
+  await settle();
+  const tags = () => app.container.querySelector<HTMLElement>('[role="group"][aria-label="Scope tags"]');
+  const create = async () => {
+    await click(button(app.container, "Create policy in tenant"));
+    await click(button(app.container, "Create"));
+    await settle();
+  };
+  return { ...app, pushed, tags, create };
+}
+
+test("in the app: a new policy is created with the scope tags chosen for it, starting from the ones offered as the person's own", async () => {
+  const { pushed, tags, create, unmount } = await openNewPolicy({ tags: [{ id: "7", name: "Berlin" }, { id: "8", name: "Munich" }], preselected: ["7"] });
+  const pressed = () => [...tags()!.querySelectorAll("button")].map((b) => `${b.textContent}:${b.getAttribute("aria-pressed")}`);
+  assert.deepEqual(pressed(), ["Berlin:true", "Munich:false"]);
+
+  await click(button(tags()!, "Munich"));
+  assert.deepEqual(pressed(), ["Berlin:true", "Munich:true"]);
+  await click(button(tags()!, "Berlin"));
+  await create();
+  assert.deepEqual(pushed, [{ scopeTagIds: ["8"] }]);
+  await unmount();
+});
+
+test("in the app: where there are no scope tags to choose, a new policy shows no such choice and is created as before", async () => {
+  const { pushed, tags, create, unmount } = await openNewPolicy({ tags: [], preselected: [] });
+  assert.equal(tags(), null);
+  await create();
+  assert.deepEqual(pushed, [{}]);
+  await unmount();
+});
+
 const settingsPanels = () => [...document.querySelectorAll<HTMLElement>('[role="group"][aria-label="Settings"]')];
 
 test("in the app: an admin chooses how many scans are kept, and the choice is sent and shown", async () => {

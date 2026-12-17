@@ -585,9 +585,9 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
 
   // Writes a staged change to the tenant. Resolves to nothing on success, or to the reason it wasn't
   // pushed — shown where the button is, since a refusal can take a sentence to explain.
-  async function pushChange(change: Change): Promise<string | undefined> {
+  async function pushChange(change: Change, options: { scopeTagIds?: string[] } = {}): Promise<string | undefined> {
     try {
-      const res = await fetch("/api/changes/" + change.id + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const res = await fetch("/api/changes/" + change.id + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options) });
       const body = (await res.json()) as { closed?: string[]; report?: Report; created?: boolean; policyName?: string } & ApiError;
       if (!res.ok) return body.error || "Couldn't push the change";
       setChanges((current) => {

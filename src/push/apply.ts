@@ -34,6 +34,8 @@ export async function applyPush<R extends PushableReport>(
   viewer: ViewerIdentity,
   current: R | null,
   tenant: string,
+  /** For a new policy: the scope tags the person creating it chose. Nothing to do with a change to an existing one, which keeps its own. */
+  scopeTagIds?: string[],
 ): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: R }> {
   const change = getChangeById(tenant, id);
   if (!change) throw new PushRefused("This change is no longer staged.");
@@ -55,7 +57,7 @@ export async function applyPush<R extends PushableReport>(
   }
   if (together.some(isRemoval)) throw new PushRefused("A removal can't be part of a policy that doesn't exist yet.");
   const items = together.map((other) => pushable(other, current));
-  const { policyId } = await pushNewPolicy(writeToken, { name: change.policyName, platform: platformOf(change), settings: items });
+  const { policyId } = await pushNewPolicy(writeToken, { name: change.policyName, platform: platformOf(change), settings: items, ...(scopeTagIds ? { scopeTagIds } : {}) });
   for (const other of together) close(other, policyId, viewer, tenant);
   return { closed: together, policyName: change.policyName, created: true };
 }

@@ -6,7 +6,7 @@ import { PushRefused } from "./values.js";
  * What Intune answers when the signed-in person's role doesn't reach what
  * they are writing to, and what they are told instead of the raw answer.
  * The wordings are Intune's, each confirmed live as a user whose role
- * covers one scope tag (test/live/scoped.live.ts); all three come as
+ * covers one scope tag (test/live/scoped.live.ts); all of them come as
  * 400, not 403.
  */
 /**
@@ -29,6 +29,10 @@ const ROLE_REFUSALS: Array<{ says: RegExp; reason: string }> = [
     reason: "Intune refused this: your Intune role works within scope tags, and what would be written carries none of them. Create the policy in Intune, with one of your scope tags.",
   },
   {
+    says: /Added a tag which is not allowed by the current role/i,
+    reason: "Intune refused this: one of the scope tags chosen isn't one your Intune role covers. Take it out and try again.",
+  },
+  {
     says: /Scope Group violation/i,
     reason: "Intune refused this change: the policy is assigned to a group outside the groups your Intune role covers (Intune calls this a scope group violation).",
   },
@@ -36,7 +40,7 @@ const ROLE_REFUSALS: Array<{ says: RegExp; reason: string }> = [
 
 /**
  * The only place in the shipped product that sends anything but a GET to
- * Microsoft Graph. src/graph.ts stays read-only on purpose; everything
+ * Microsoft Graph — but for one read Graph wants as a POST (scopeTags.ts). src/graph.ts stays read-only on purpose; everything
  * that changes a tenant goes through here, and everything that calls this
  * lives under src/push — so "what can this tool write?" has one answer to
  * read.

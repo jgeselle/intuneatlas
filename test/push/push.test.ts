@@ -175,6 +175,19 @@ test("push: a new Settings Catalog policy is created from its settings, for the 
   assert.equal("assignments" in body, false);
 });
 
+test("push: a new policy carries the scope tags chosen for it, and none when none were — Intune then gives it Default", async (t) => {
+  const calls = fakeGraph(t, DEFINITIONS);
+  const settings = [{ definitionId: "push_defer", node: deferTo(7) }];
+
+  await pushNewPolicy("token", { name: "Berlin updates", platform: "windows10", settings, scopeTagIds: ["7", "8"] });
+  await pushNewPolicy("token", { name: "Updates", platform: "windows10", settings });
+  await pushNewPolicy("token", { name: "Updates", platform: "windows10", settings, scopeTagIds: [] });
+
+  assert.deepEqual(calls[0].body!.roleScopeTagIds, ["7", "8"]);
+  assert.equal("roleScopeTagIds" in calls[1].body!, false);
+  assert.equal("roleScopeTagIds" in calls[2].body!, false);
+});
+
 test("push: a new policy takes one technology and one platform from a definition that lists several", () => {
   // What Graph's definitions carry, and what it accepts on a policy (confirmed live; the first is refused as it stands).
   assert.equal(policyTechnology("mdm,configManager,microsoftSense"), "mdm");

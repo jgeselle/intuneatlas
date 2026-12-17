@@ -271,7 +271,9 @@ export function policyPlatform(listed: string | undefined, staged: string): stri
  * for typed compliance policies, one platform — a policy is one thing in
  * Intune.
  */
-export async function pushNewPolicy(token: string, policy: { name: string; platform: string; settings: PushItem[] }): Promise<{ policyId: string }> {
+export async function pushNewPolicy(token: string, policy: { name: string; platform: string; settings: PushItem[]; scopeTagIds?: string[] }): Promise<{ policyId: string }> {
+  // Left out, Intune gives the policy the Default tag — and refuses it from someone whose role works within other tags (see scopeTags.ts).
+  const scopeTags = policy.scopeTagIds?.length ? { roleScopeTagIds: policy.scopeTagIds } : {};
   if (policy.settings.length === 0) throw new PushRefused("There is nothing staged for this policy.");
   const targets = new Set(policy.settings.map((setting) => targetOf(setting.definitionId)));
   if (targets.size > 1) throw new PushRefused(`"${policy.name}" mixes configuration and compliance settings. A policy in Intune is one or the other — stage them under different names.`);
@@ -296,6 +298,7 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
     const created = await graphWrite<{ id: string }>(token, "POST", "/deviceManagement/deviceCompliancePolicies", {
       "@odata.type": `#microsoft.graph.${[...types][0]}CompliancePolicy`,
       displayName: policy.name,
+      ...scopeTags,
       ...properties,
       scheduledActionsForRule: actions,
     });
@@ -315,6 +318,7 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
     description: "",
     platforms: policyPlatform(definition.applicability?.platform, policy.platform),
     technologies: policyTechnology(definition.applicability?.technologies),
+    ...scopeTags,
     settings: policy.settings.map((setting) => ({
       "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
       settingInstance: instanceFromNode(setting.node, setting.schemas),

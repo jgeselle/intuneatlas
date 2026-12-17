@@ -19,6 +19,7 @@ import { addNote, deleteNote, getAllNotes, getNoteById } from "../storage/notes.
 import { fetchVisiblePolicies, restrictToPolicies } from "../scan/visibility.js";
 import { addReminder, completeReminder, deleteReminder, getReminder, listReminders, snoozeReminder } from "../storage/reminders.js";
 import { applyPush } from "../push/apply.js";
+import { fetchScopeTagChoices } from "../push/scopeTags.js";
 import { countRecentHistory, getRecentHistory, getSettingHistory } from "../storage/history.js";
 import { getLatestScan, recordScan } from "../storage/scans.js";
 import { mergeWithPrevious } from "../scan/merge.js";
@@ -140,7 +141,8 @@ export async function runUi(options: UiOptions): Promise<void> {
       throw new Error("reason, reviewedBy or policyName is required");
     },
     onRevertChange: (id: number) => revertChange(tenantId, id),
-    onPushChange: (id, writeToken, viewer, report) => applyPush(id, writeToken, viewer, report, tenantId),
+    onPushChange: (id, writeToken, viewer, report, scopeTagIds) => applyPush(id, writeToken, viewer, report, tenantId, scopeTagIds),
+    scopeTagChoices: fetchScopeTagChoices,
     getChangeById: (id: number) => getChangeById(tenantId, id),
   });
   console.log(`intuneatlas ui — ${url}`);

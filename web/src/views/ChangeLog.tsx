@@ -8,7 +8,12 @@ import { allows, mayReview } from "../lib/permissions.js";
 /** The fields of a staged change that can be edited after staging. */
 export type ChangeField = "reason" | "reviewedBy" | "policyName";
 /** Pushes a change; resolves to nothing once pushed, or to why it wasn't. */
-export type PushChange = (change: Change) => Promise<string | undefined>;
+export type PushChange = (change: Change, options?: { scopeTagIds?: string[] }) => Promise<string | undefined>;
+/** The scope tags the signed-in person can give a new policy, and the ones to start from. Empty when there is nothing to choose. */
+interface ScopeTagChoices {
+  tags: Array<{ id: string; name: string }>;
+  preselected: string[];
+}
 type UpdateField = (id: number, field: ChangeField, value: string) => Promise<void>;
 type Revert = (id: number, targetKey: string) => void;
 
@@ -254,9 +259,15 @@ interface NewPolicyGroupProps {
   onPush?: PushChange;
   viewer: Session | null;
   openerFor: (change: Change) => (() => void) | undefined;
+  scopeTags?: ScopeTagChoices;
 }
 
-function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer, openerFor }: NewPolicyGroupProps) {
+function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer, openerFor, scopeTags }: NewPolicyGroupProps) {
+  // The tags the policy will be created with. They belong to whoever creates it — Intune accepts only that
+  // person's — so they are chosen here, at the point of creating, and not stored with what was staged.
+  const [chosenTags, setChosenTags] = useState<string[] | null>(null);
+  const tags = chosenTags ?? scopeTags?.preselected ?? [];
+  const toggleTag = (id: string) => setChosenTags(tags.includes(id) ? tags.filter((t) => t !== id) : [...tags, id]);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(name);
   // Same rule as a single change: your own, unless you're an Admin — and a rename touches every change in the group.
@@ -319,7 +330,30 @@ function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer
       </ul>
       {/* The policy is created from all of its settings at once, so all of them have to be ready. */}
       {onPush && allows(viewer, "push") && changes.every((c) => c.ready) && (
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {scopeTags && scopeTags.tags.length > 0 && (
+            <div role="group" aria-label="Scope tags" className="mr-auto flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="text-xs text-stone-500">Scope tags</span>
+              {scopeTags.tags.map((tag) => {
+                const on = tags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleTag(tag.id)}
+                    className={
+                      "inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 text-xs ring-1 ring-inset focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 " +
+                      (on ? "bg-teal-50 font-medium text-teal-800 ring-teal-300" : "bg-surface text-stone-600 ring-stone-200 hover:bg-stone-50")
+                    }
+                  >
+                    {on && <Check weight="bold" className="h-3 w-3 shrink-0" />}
+                    <span className="truncate">{tag.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <PushButton
             label="Create policy in tenant"
             confirmText={
@@ -328,7 +362,7 @@ function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer
               </>
             }
             confirmLabel="Create"
-            onPush={() => onPush(changes[0])}
+            onPush={() => onPush(changes[0], scopeTags && scopeTags.tags.length > 0 && tags.length > 0 ? { scopeTagIds: tags } : undefined)}
           />
         </div>
       )}
@@ -434,6 +468,22 @@ interface ChangeLogProps {
 
 function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, canOpen, query = "", setQuery = () => {}, historyStamp }: ChangeLogProps) {
   const [filter, setFilter] = useState<Filter>("All");
+  // Asked for once there is a new policy this person could create; most tenants answer that there is nothing to choose.
+  const [scopeTags, setScopeTags] = useState<ScopeTagChoices | undefined>(undefined);
+  const wantsScopeTags = Boolean(onPush) && allows(viewer, "push") && Object.values(changes).some((c) => c.targetKind === "new");
+  useEffect(() => {
+    if (!wantsScopeTags) return;
+    let stale = false;
+    fetch("/api/scope-tags")
+      .then((res) => (res.ok ? res.json() : undefined))
+      .then((body: ScopeTagChoices | undefined) => {
+        if (!stale && body && Array.isArray(body.tags) && Array.isArray(body.preselected)) setScopeTags(body);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [wantsScopeTags]);
   // The words, a moment after typing stops — each change of them is a question to the server.
   const [words, setWords] = useState(query.trim());
   useEffect(() => {
@@ -552,7 +602,7 @@ function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, c
           ) : (
             <ul className="space-y-3">
               {newPolicies.map(([name, group]) => (
-                <NewPolicyGroup key={name} name={name} changes={group} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} viewer={viewer} openerFor={(c) => openerFor(settingKeyOf(c))} />
+                <NewPolicyGroup key={name} name={name} changes={group} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} viewer={viewer} openerFor={(c) => openerFor(settingKeyOf(c))} scopeTags={scopeTags} />
               ))}
               {toExisting.map((c) => (
                 <ChangeCard key={c.id} change={c} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} viewer={viewer} onOpen={openerFor(settingKeyOf(c))} />

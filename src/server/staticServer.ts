@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { ViewerIdentity } from "../auth/webSession.js";
 import { appPath, handleCallback } from "./auth.js";
 import { handleManageBaselines, handleSetBaselineSelection } from "./baselines.js";
-import { handlePushChange, handleRevertChange, handleStageChange, handleUpdateChange } from "./changes.js";
+import { handlePushChange, handleRevertChange, handleScopeTags, handleStageChange, handleUpdateChange } from "./changes.js";
 import { fromThisOrigin, isLoopbackHostHeader, logRequestError, READ_METHODS } from "./http.js";
 import { handleDeleteNote, handleNoteRequest } from "./notes.js";
 import { handleReminders, settingVisible } from "./reminders.js";
@@ -232,6 +232,10 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
           viewer,
           (change) => setChange(change.targetKey, change),
         );
+        return;
+      }
+      if (req.method === "GET" && req.url === "/api/scope-tags") {
+        await handleScopeTags(req, res, options, session, viewer);
         return;
       }
       const pushMatch = req.url?.match(/^\/api\/changes\/(\d+)\/push$/);

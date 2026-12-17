@@ -27,6 +27,9 @@ test("push: a write Intune refuses because of the person's role is declined with
   answering(() => intune("Scope Group violation"));
   await assert.rejects(graphWrite("token", "PATCH", "/deviceManagement/configurationPolicies/p1", {}), refused(/assigned to a group outside the groups your Intune role covers/));
 
+  answering(() => intune("Added a tag which is not allowed by the current role: 0", "BadRequest"));
+  await assert.rejects(graphWrite("token", "POST", "/deviceManagement/configurationPolicies", {}), refused(/one of the scope tags chosen isn't one your Intune role covers/));
+
   answering(() => intune("Must define one or more tags allowed by the current role.", "BadRequest"));
   await assert.rejects(graphWrite("token", "POST", "/deviceManagement/configurationPolicies", {}), refused(/carries none of them/));
 });

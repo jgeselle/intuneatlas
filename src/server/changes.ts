@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
+import { scopeTagIdsFrom } from "../push/scopeTags.js";
 import { PushRefused } from "../push/values.js";
 import { readRequestBody, sendApiError } from "./http.js";
 import type { StagedChange } from "../storage/changes.js";
@@ -107,6 +108,14 @@ export async function handleUpdateChange(
   }
 }
 
+async function chosenScopeTags(req: IncomingMessage): Promise<string[] | undefined> {
+  try {
+    return scopeTagIdsFrom((JSON.parse((await readRequestBody(req)) || "{}") as { scopeTagIds?: unknown } | null)?.scopeTagIds);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function handlePushChange(
   req: IncomingMessage,
   res: ServerResponse,
@@ -135,7 +144,8 @@ export async function handlePushChange(
   }
 
   try {
-    const result = await options.onPushChange(id, writeToken, viewer, getReport());
+    // The scope tags for a new policy, when the person chose any. A body that isn't what the page sends is no choice.
+    const result = await options.onPushChange(id, writeToken, viewer, getReport(), await chosenScopeTags(req));
     // The brought-up-to-date report first: it was built from the one that still listed these changes as staged.
     if (result.report !== undefined) setReport(result.report);
     for (const change of result.closed) onClosed(change.targetKey);
@@ -187,5 +197,21 @@ export async function handleRevertChange(
     res.end(JSON.stringify({ reverted: Boolean(targetKey) }));
   } catch (err) {
     sendApiError(res, err);
+  }
+}
+
+/** The scope tags the signed-in person can give a new policy. Nothing to choose is an empty list, never an error: the page then shows no control. */
+export async function handleScopeTags(req: IncomingMessage, res: ServerResponse, options: StartServerOptions, session: WebSessionManager, viewer: ViewerIdentity): Promise<void> {
+  const none = { tags: [], preselected: [] };
+  const json = (body: unknown) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
+  if (!options.scopeTagChoices || !can(viewer.role, "push")) return json(none);
+  try {
+    const token = await session.getGraphToken(req.headers.cookie);
+    json(token ? await options.scopeTagChoices(token) : none);
+  } catch {
+    json(none);
   }
 }

@@ -390,7 +390,7 @@ test("/api/scope: narrows the report to a group and judges it for the viewer", a
 async function pushAs(
   port: number,
   role: Role,
-  options: { writeToken?: string; onPushChange?: Loosely<StartServerOptions>["onPushChange"]; report?: unknown },
+  options: { writeToken?: string; onPushChange?: Loosely<StartServerOptions>["onPushChange"]; report?: unknown; send?: string },
 ): Promise<{ status: number; body: Record<string, unknown>; reportAfter: () => Promise<Record<string, unknown>> }> {
   const identity: ViewerIdentity = { id: "oid", name: "Alex", email: "a@x.com", role };
   const session = mockSession({ getSession: async () => identity, getWriteToken: async () => options.writeToken });
@@ -404,7 +404,7 @@ async function pushAs(
     onEvaluateForViewer: async (r) => ({ ...(r as object), evaluated: true }),
   });
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/changes/5/push`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const res = await fetch(`http://127.0.0.1:${port}/api/changes/5/push`, { method: "POST", headers: { "Content-Type": "application/json" }, body: options.send ?? "{}" });
     const body = (await res.json()) as Record<string, unknown>;
     return {
       status: res.status,
@@ -427,6 +427,26 @@ test("push: anyone signed in reaches it, with their own write token — Intune d
   });
   assert.equal(status, 200);
   assert.deepEqual(seen, [5, "member-write-token"]);
+});
+
+test("push: the scope tags chosen for a new policy are passed on as ids; anything else in their place is no choice", async () => {
+  const tagsFor = async (port: number, send: string) => {
+    let got: unknown = "not called";
+    const { status } = await pushAs(port, "admin", {
+      writeToken: "write-token",
+      send,
+      onPushChange: async (_id, _token, _viewer, _report, scopeTagIds) => {
+        got = scopeTagIds;
+        return { closed: [], policyName: "P", created: true };
+      },
+    });
+    assert.equal(status, 200);
+    return got;
+  };
+  assert.deepEqual(await tagsFor(18811, JSON.stringify({ scopeTagIds: ["7", "0"] })), ["7", "0"]);
+  assert.equal(await tagsFor(18812, "{}"), undefined);
+  assert.equal(await tagsFor(18813, JSON.stringify({ scopeTagIds: ["7", { $ne: 1 }] })), undefined);
+  assert.equal(await tagsFor(18814, "not json"), undefined);
 });
 
 test("push: without the write permission on the app registration nothing is attempted, and the answer says what is missing", async () => {
