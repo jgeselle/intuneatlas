@@ -424,3 +424,19 @@ test("push: custom compliance rules are laid over the tenant's rules file — wh
   await pushToExistingPolicy("token", { policyId: "c1", definitionId: SCRIPT, from: shown.value, node: { kind: "unknown", definitionId: SCRIPT, name: "Script" }, remove: true });
   assert.deepEqual(calls[0].body, { "@odata.type": WINDOWS, deviceCompliancePolicyScript: null });
 });
+
+test("a setting of a Device restrictions or Endpoint protection profile's own is not pushed, to a profile or into a new policy", async () => {
+  const definitionId = "profile.windows10EndpointProtectionConfiguration.firewallBlockStatefulFTP";
+  const node = { kind: "simple" as const, definitionId, name: "Firewall block stateful ftp", value: "Yes" };
+  const says = (err: unknown) => err instanceof PushRefused && /shown here, not changed/.test(err.message);
+  const original = global.fetch;
+  global.fetch = (async (url: string | URL) => {
+    throw new Error(`nothing should be asked of Graph: ${String(url)}`);
+  }) as typeof fetch;
+  try {
+    await assert.rejects(pushToExistingPolicy("token", { policyId: "p", definitionId, node, from: "Yes" }), says);
+    await assert.rejects(pushNewPolicy("token", { name: "New", platform: "windows10", settings: [{ definitionId, node }] }), says);
+  } finally {
+    global.fetch = original;
+  }
+});

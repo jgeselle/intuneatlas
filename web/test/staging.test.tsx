@@ -436,6 +436,30 @@ test("in a setting with editable profiles, a profile whose value the scan couldn
   await unmount();
 });
 
+test("a setting of an Endpoint protection profile shows each profile's value and where it is in Graph, and offers an admin no way to change it", async () => {
+  const timeout: SettingIndexEntry = {
+    key: "profile.windows10EndpointProtectionConfiguration.firewallIdleTimeoutForSecurityAssociationInSeconds::windows10",
+    name: "Firewall idle timeout for security association in seconds",
+    cspPath: "windows10EndpointProtectionConfiguration/firewallIdleTimeoutForSecurityAssociationInSeconds",
+    category: "Endpoint protection",
+    platform: "windows10",
+    values: ["300", "600"],
+    conflict: true,
+    state: "Conflict",
+    sources: [
+      { policyId: "e1", policyName: "Endpoint A", value: "300", deployed: true },
+      { policyId: "e2", policyName: "Endpoint B", value: "600", deployed: true },
+    ],
+    recs: [],
+  };
+  const { container, unmount } = await open({ entry: timeout });
+  assert.match(textOf(card(container, "Endpoint A")), /300/);
+  assert.match(textOf(container), /Graph property.*windows10EndpointProtectionConfiguration\/firewallIdleTimeoutForSecurityAssociationInSeconds/s);
+  for (const name of ["Endpoint A", "Endpoint B"]) assert.equal(card(container, name).querySelectorAll("input, select, textarea, [role=combobox]").length, 0, `${name}: nothing to edit the value with`);
+  for (const name of ["Stage change", "Remove from this policy", "Use this value", "Stage to new policy"]) assert.equal(buttons(container, name).length, 0, name);
+  await unmount();
+});
+
 test("an Administrative Templates setting the scan couldn't shape shows each profile's value and its Group Policy path, and offers an admin no way to change it", async () => {
   const autoplay: SettingIndexEntry = {
     key: "admx:7e0840a0-a002-45fd-b597-2a1db22ceccb::windows10",

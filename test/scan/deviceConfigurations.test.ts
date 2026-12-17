@@ -95,7 +95,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
     assert.deepEqual(policies, [], "nothing it sets, so nothing to show — and nothing to conflict with");
   });
 
-  await t.test("a profile with no mapped property set produces no policy at all", async () => {
+  await t.test("a profile that sets nothing produces no policy at all", async () => {
     global.fetch = withCatalog((async (url: string | URL) => {
       const u = String(url);
       if (u.includes("/deviceManagement/deviceConfigurations?")) {
@@ -105,9 +105,12 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
               id: "legacy-3",
               displayName: "Unrelated Device Restrictions",
               "@odata.type": "#microsoft.graph.windows10GeneralConfiguration",
-              // None of the five mapped properties are present — real
-              // profiles usually only set a handful of the ~150 available.
-              somethingUnmapped: true,
+              // As Graph sends a profile nobody touched: every switch off, every enum at its first member, the rest null.
+              cameraBlocked: false,
+              passwordBlockSimple: false,
+              passwordRequiredType: "deviceDefault",
+              passwordMinimumLength: null,
+              defenderFileExtensionsToExclude: [],
               assignments: [{ target: { "@odata.type": "#microsoft.graph.allDevicesAssignmentTarget" } }],
             },
           ],
@@ -120,7 +123,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
     assert.deepEqual(policies, []);
   });
 
-  await t.test("a non-windows10GeneralConfiguration profile is ignored entirely", async () => {
+  await t.test("a profile of a type that isn't a list of settings (VPN, Wi-Fi, a certificate) is ignored entirely", async () => {
     global.fetch = withCatalog((async (url: string | URL) => {
       const u = String(url);
       if (u.includes("/deviceManagement/deviceConfigurations?")) {

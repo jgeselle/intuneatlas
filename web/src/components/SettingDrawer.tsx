@@ -5,7 +5,7 @@ import { DrawerShell } from "./DrawerShell.js";
 import { RemindersSection, type ReminderInput } from "./Reminders.js";
 import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, ValueDisplay, Empty } from "./bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
-import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting } from "../lib/format.js";
+import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting, isProfilePropertySetting } from "../lib/format.js";
 import { rangeLabel } from "../lib/schema.js";
 import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
@@ -523,7 +523,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
   const schemas = entry.schemas;
   const canNote = allows(viewer, "note");
   // An Administrative Templates setting can be edited where the scan could give it a shape: every option it has is one the editor knows.
-  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry) && (!isAdminTemplateSetting(entry) || Boolean(entry.schemas));
+  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry) && !isProfilePropertySetting(entry) && (!isAdminTemplateSetting(entry) || Boolean(entry.schemas));
   // Such a setting is Enabled or Disabled and nothing else, so a profile's value the scan couldn't shape is never offered as a text field.
   const draftOf = (source: SettingIndexSource) => (isAdminTemplateSetting(entry) ? (source.structured ?? null) : initialDraft(source));
   const canRevert = (change: Change) => allows(viewer, "revertChange", change.stagedBy);
@@ -565,7 +565,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
           <Chip className="bg-stone-100 text-stone-600 ring-stone-200">{platformLabel(entry.platform)}</Chip>
         </>
       }
-      detail={entry.cspPath ? <RefPath value={entry.cspPath} label={isAdminTemplateSetting(entry) ? "Group Policy path" : isComplianceSetting(entry) && !entry.definitionId?.startsWith("compliance.catalog.") ? "Graph property" : refLabel(entry.platform)} /> : null}
+      detail={entry.cspPath ? <RefPath value={entry.cspPath} label={isAdminTemplateSetting(entry) ? "Group Policy path" : isProfilePropertySetting(entry) ? "Graph property" : isComplianceSetting(entry) && !entry.definitionId?.startsWith("compliance.catalog.") ? "Graph property" : refLabel(entry.platform)} /> : null}
     >
       <section>
         <h3 className={SECTION_HEADING}>

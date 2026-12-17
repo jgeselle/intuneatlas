@@ -29,9 +29,13 @@ test("fetchLegacyDeviceConfigurations: says how many profiles are of a type it d
     if (u.includes("/deviceManagement/deviceConfigurations?")) {
       return json({
         value: [
-          { id: "a", displayName: "Endpoint protection", "@odata.type": "#microsoft.graph.windows10EndpointProtectionConfiguration", assignments: [] },
-          { id: "b", displayName: "iOS restrictions", "@odata.type": "#microsoft.graph.iosGeneralDeviceConfiguration", assignments: [] },
+          { id: "a", displayName: "Office Wi-Fi", "@odata.type": "#microsoft.graph.windowsWifiConfiguration", assignments: [] },
+          { id: "b", displayName: "Root certificate", "@odata.type": "#microsoft.graph.windows81TrustedRootCertificate", assignments: [] },
           { id: "c", displayName: "Restrictions", "@odata.type": "#microsoft.graph.windows10GeneralConfiguration", assignments: [] },
+          // Types that are read, whether or not they set anything.
+          { id: "d", displayName: "Endpoint protection", "@odata.type": "#microsoft.graph.windows10EndpointProtectionConfiguration", assignments: [] },
+          { id: "e", displayName: "iOS restrictions", "@odata.type": "#microsoft.graph.iosGeneralDeviceConfiguration", assignments: [] },
+          { id: "f", displayName: "Custom", "@odata.type": "#microsoft.graph.windows10CustomConfiguration", omaSettings: [], assignments: [] },
         ],
       });
     }

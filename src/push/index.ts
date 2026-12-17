@@ -11,6 +11,9 @@ import { COMPLIANCE_ENUMS, COMPLIANCE_TYPES } from "../scan/complianceSchema.gen
 import { actionsToWrite, readActions, writeActions } from "./actions.js";
 import { graphWrite, refuseIfOutsideRole } from "./graphWrite.js";
 import { isAdminTemplateDefinition, pushAdminTemplateSetting } from "./adminTemplates.js";
+import { isProfileDefinition } from "../scan/profileSettings.js";
+
+const READ_ONLY_PROFILE = "A setting of a Device restrictions, Endpoint protection or similar profile is shown here, not changed. Change it in Intune.";
 import { pushLegacySetting } from "./legacy.js";
 import { scriptToWrite } from "./script.js";
 import { fetchTemplateSlots, slotsOfInstance, withTemplateReferences, type TemplateSlot } from "./templates.js";
@@ -123,6 +126,7 @@ const notFound = (what: string) => (error: unknown) => {
 export async function pushToExistingPolicy(token: string, change: ExistingPolicyPush): Promise<void> {
   // An Administrative Templates profile's setting is none of the kinds below: it lives in a collection, and a write, of its own.
   if (isAdminTemplateDefinition(change.definitionId)) return pushAdminTemplateSetting(token, change);
+  if (isProfileDefinition(change.definitionId)) throw new PushRefused(READ_ONLY_PROFILE);
   const target = targetOf(change.definitionId);
   if (target === "tenant") {
     if (change.remove) throw new PushRefused("A tenant-wide compliance setting can't be removed, only changed.");
@@ -281,6 +285,7 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
   // Left out, Intune gives the policy the Default tag — and refuses it from someone whose role works within other tags (see scopeTags.ts).
   const scopeTags = policy.scopeTagIds?.length ? { roleScopeTagIds: policy.scopeTagIds } : {};
   if (policy.settings.length === 0) throw new PushRefused("There is nothing staged for this policy.");
+  if (policy.settings.some((setting) => isProfileDefinition(setting.definitionId))) throw new PushRefused(READ_ONLY_PROFILE);
   if (policy.settings.some((setting) => isAdminTemplateDefinition(setting.definitionId))) {
     throw new PushRefused("An Administrative Templates profile can't be created from here, only its settings changed. Create the profile in Intune.");
   }

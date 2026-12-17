@@ -1,6 +1,8 @@
 import { X509Certificate } from "node:crypto";
 import { graphGetAll } from "../graph.js";
 import { mapAssignmentTargets } from "./assignments.js";
+import { GRAPH_BETA_BASE } from "../config.js";
+import { profileSettingsOf, READ_PROFILE_TYPES, readProfileTypeOf } from "./profileSettings.js";
 import { resolveSettingDefinition } from "./settingDefinitions.js";
 import type { RawPolicy, RawSetting } from "./types.js";
 
@@ -12,9 +14,13 @@ import type { RawPolicy, RawSetting } from "./types.js";
  * without this, that's a real device-level conflict the tool structurally
  * couldn't see.
  *
- * Scope, deliberately narrow rather than guessed: only
- * `windows10GeneralConfiguration` (Device Restrictions), and only the five
- * properties below. Each was verified against a live tenant's real Settings
+ * Two ways of reading them. Most of what such a profile sets is read as
+ * rows of its own, by property (see profileSettings.ts). And a few
+ * switches are matched to the Settings Catalog setting that does the
+ * same, so they share its row, conflict with it and are held against a
+ * baseline with it. That second way is deliberately narrow rather than
+ * guessed: only `windows10GeneralConfiguration` (Device Restrictions),
+ * and only the five properties below. Each was verified against a live tenant's real Settings
  * Catalog — the CSP each one corresponds to, confirmed by searching the
  * live catalog for the matching top-level choice setting, not assumed from
  * memory or Microsoft's docs alone. Everything else on this profile type
@@ -64,6 +70,8 @@ export const LEGACY_MAPPINGS: LegacyMapping[] = [
   },
 ];
 
+const MATCHED_PROPERTIES: ReadonlySet<string> = new Set(LEGACY_MAPPINGS.map((mapping) => mapping.property));
+
 export const WINDOWS10_GENERAL_CONFIGURATION = "#microsoft.graph.windows10GeneralConfiguration";
 export const WINDOWS10_CUSTOM_CONFIGURATION = "#microsoft.graph.windows10CustomConfiguration";
 
@@ -97,16 +105,17 @@ function findOptionItemId(options: Map<string, string> | undefined, matches: (te
 
 /** `unread` is told how many profiles are of a type the scan doesn't read (see scan/notScanned.ts). */
 export async function fetchLegacyDeviceConfigurations(token: string, unread?: (count: number) => void): Promise<RawPolicy[]> {
-  const configs = await graphGetAll<GraphDeviceConfiguration>(token, "/deviceManagement/deviceConfigurations?$expand=Assignments");
-  unread?.(configs.filter((c) => c["@odata.type"] !== WINDOWS10_GENERAL_CONFIGURATION && c["@odata.type"] !== WINDOWS10_CUSTOM_CONFIGURATION).length);
+  // From beta: several of the types read exist only there, and the others have most of their properties only there.
+  const configs = await graphGetAll<GraphDeviceConfiguration>(token, "/deviceManagement/deviceConfigurations?$expand=Assignments", GRAPH_BETA_BASE);
+  unread?.(configs.filter((c) => !readProfileTypeOf(c["@odata.type"]) && c["@odata.type"] !== WINDOWS10_CUSTOM_CONFIGURATION).length);
 
-  const relevant = configs.filter((c) => c["@odata.type"] === WINDOWS10_GENERAL_CONFIGURATION);
+  const relevant = configs.filter((c) => readProfileTypeOf(c["@odata.type"]));
 
   const policies: RawPolicy[] = configs.filter((c) => c["@odata.type"] === WINDOWS10_CUSTOM_CONFIGURATION).flatMap(customProfile);
   for (const config of relevant) {
     const settings: RawSetting[] = [];
 
-    for (const mapping of LEGACY_MAPPINGS) {
+    for (const mapping of config["@odata.type"] === WINDOWS10_GENERAL_CONFIGURATION ? LEGACY_MAPPINGS : []) {
       // Every profile has every switch; false is "Not configured", what Intune shows for a switch left alone.
       if (config[mapping.property] !== true) continue;
 
@@ -128,12 +137,15 @@ export async function fetchLegacyDeviceConfigurations(token: string, unread?: (c
       });
     }
 
-    if (settings.length === 0) continue; // nothing in our mapped set was actually configured on this profile
+    // Everything else the profile sets, as rows of its own. A matched switch stays out of these even when its match couldn't be resolved.
+    settings.push(...profileSettingsOf(config, MATCHED_PROPERTIES));
+
+    if (settings.length === 0) continue; // a profile that sets nothing
 
     policies.push({
       id: config.id,
       name: config.displayName,
-      platform: "windows10",
+      platform: READ_PROFILE_TYPES[readProfileTypeOf(config["@odata.type"])!]!.platform,
       assignments: mapAssignmentTargets(config.assignments),
       settings,
     });

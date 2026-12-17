@@ -71,9 +71,14 @@ function isCustomOmaSetting(entry: Pick<SettingIndexEntry, "key"> | undefined): 
   return Boolean(entry?.key?.startsWith("omauri:"));
 }
 
-/** A setting of an Administrative Templates profile — read only (see the server's scan/adminTemplates.ts). */
+/** A setting of an Administrative Templates profile (see the server's scan/adminTemplates.ts). */
 function isAdminTemplateSetting(entry: Pick<SettingIndexEntry, "key"> | undefined): boolean {
   return Boolean(entry?.key?.startsWith("admx:"));
 }
 
-export { initialsOf, sinceLabel, platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting };
+/** A property of a profile made from a template (Device restrictions, Endpoint protection, an update ring): its own row, shown and not edited. */
+function isProfilePropertySetting(entry: Pick<SettingIndexEntry, "key"> | undefined): boolean {
+  return Boolean(entry?.key?.startsWith("profile."));
+}
+
+export { initialsOf, sinceLabel, platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting, isProfilePropertySetting };
