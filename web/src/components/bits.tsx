@@ -365,6 +365,7 @@ function NotesSection({ notes = [], onAdd, onDelete, readOnly = false, viewer }:
 const HISTORY_TEXT: Partial<Record<HistoryEntry["kind"], string>> = {
   added: "Started setting it",
   removed: "No longer sets it",
+  deleted: "Policy deleted",
   assigned: "Now assigned",
   unassigned: "No longer assigned",
 };
@@ -424,7 +425,7 @@ function HistoryList({ events }: { events: HistoryEntry[] | undefined }) {
                   {HISTORY_TEXT[event.kind] ?? event.kind}
                   {(event.to ?? event.from) !== undefined && (
                     <span className="text-stone-500">
-                      {event.kind === "removed" ? " · was " : " · "}
+                      {event.kind === "removed" || event.kind === "deleted" ? " · was " : " · "}
                       <span className="text-stone-700">{String(event.to ?? event.from).split("\n").join(", ")}</span>
                     </span>
                   )}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { heldHistoryLog, loadHistoryLog, loadMoreHistory, LOG_PAGE_SIZE } from "../../web/src/lib/historyLog.js";
+import { heldHistoryLog, loadHistoryLog, loadMoreHistory, logRows, LOG_PAGE_SIZE } from "../../web/src/lib/historyLog.js";
 import type { LogEvent } from "../../web/src/types.js";
 
 const event = (id: number): LogEvent => ({ id, at: "2026-10-15T10:00:00Z", since: null, kind: "changed", policyId: "p", policyName: "P", settingKey: "k", settingName: "K" });
@@ -84,4 +84,14 @@ test("a failed answer is an error, and nothing is kept", async (t) => {
   serveHistory(t, [], 503);
   await assert.rejects(loadHistoryLog("scan-5", {}), /503/);
   assert.equal(heldHistoryLog("scan-5", {}), undefined);
+});
+
+test("the log shows a deleted policy once, with the settings it had under it, where the first of them stood", () => {
+  const event = (id: number, kind: string, policyId: string, at = "2026-12-17T10:00:00Z") => ({ id, kind, policyId, policyName: policyId, at, since: null, settingKey: "s" + id, settingName: "Setting " + id }) as Parameters<typeof logRows>[0][number];
+  const rows = logRows([event(1, "changed", "a"), event(2, "deleted", "gone"), event(3, "removed", "a"), event(4, "deleted", "gone"), event(5, "deleted", "other"), event(6, "deleted", "gone", "2026-12-16T10:00:00Z")]);
+  assert.deepEqual(
+    rows.map((row) => ("deleted" in row ? row.deleted.map((e) => e.id) : row.id)),
+    // The same policy seen gone by another scan is another row: that can't happen to one policy, and isn't merged if it does.
+    [1, [2, 4], 3, [5], [6]],
+  );
 });

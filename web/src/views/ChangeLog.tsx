@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Check, MagnifyingGlass, PaperPlaneTilt, PencilSimple } from "@phosphor-icons/react";
 import { Chip, Diff, PageSubtitle, Empty, RevertButton } from "../components/bits.js";
-import { heldHistoryLog, loadHistoryLog, loadMoreHistory, type LogFilter } from "../lib/historyLog.js";
+import { heldHistoryLog, loadHistoryLog, loadMoreHistory, logRows, type LogFilter } from "../lib/historyLog.js";
 import type { Change, HistoryPage, LogEvent, Session } from "../types.js";
 import { allows, mayReview } from "../lib/permissions.js";
 
@@ -373,6 +373,7 @@ function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer
 const SEEN_TEXT: Partial<Record<LogEvent["kind"], string>> = {
   added: "Now set by",
   removed: "No longer set by",
+  deleted: "Policy deleted:",
   changed: "Value changed in",
   assigned: "Now assigned:",
   unassigned: "No longer assigned:",
@@ -383,6 +384,34 @@ const short = (value: unknown) => {
   const text = String(value ?? "").split("\n").filter(Boolean).join(", ");
   return text.length > 140 ? text.slice(0, 140) + "…" : text;
 };
+
+/** A policy a scan found gone from the tenant: one row, with the settings it had folded away under it. */
+function DeletedPolicyRow({ events }: { events: LogEvent[] }) {
+  const [first] = events;
+  return (
+    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 px-4 py-2.5 text-xs sm:grid-cols-[5.5rem_minmax(0,1fr)]">
+      <time className="pt-px tabular-nums text-stone-400" dateTime={first.at} title={new Date(first.at).toLocaleString()}>
+        {new Date(first.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+      </time>
+      <div className="min-w-0">
+        <span className="min-w-0 text-sm font-medium text-stone-800 [overflow-wrap:anywhere]">{first.policyName}</span>
+        <details className="mt-0.5 text-stone-500">
+          <summary className="cursor-pointer select-none hover:text-stone-700 focus:outline-none focus-visible:underline">
+            Policy deleted · {events.length === 1 ? "1 setting" : events.length + " settings"}
+          </summary>
+          <ul className="mt-1.5 space-y-1">
+            {events.map((event) => (
+              <li key={event.id} className="[overflow-wrap:anywhere]">
+                <span className="text-stone-700">{event.settingName}</span>
+                {event.from !== undefined && <span className="text-stone-400"> · was {short(event.from)}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    </li>
+  );
+}
 
 /** One thing that happened: pushed from here, or seen by a scan. */
 function LogRow({ event, onOpen }: { event: LogEvent; onOpen?: () => void }) {
@@ -639,9 +668,9 @@ function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, c
                     </span>
                   </h3>
                   <ol className="divide-y divide-stone-100 overflow-hidden rounded-lg border border-stone-200 bg-surface">
-                    {d.events.map((event) => (
-                      <LogRow key={event.id} event={event} onOpen={openerFor(event.settingKey)} />
-                    ))}
+                    {logRows(d.events).map((row) =>
+                      "deleted" in row ? <DeletedPolicyRow key={"deleted-" + row.deleted[0].id} events={row.deleted} /> : <LogRow key={row.id} event={row} onOpen={openerFor(row.settingKey)} />,
+                    )}
                   </ol>
                 </div>
               ))}

@@ -6,7 +6,7 @@ import { getDb } from "./db.js";
  * A setting's history, as stored: one row per thing that happened to it.
  * There are two kinds of row, and the difference matters:
  *
- * - **Observed** (added, removed, changed, assigned, unassigned): a scan
+ * - **Observed** (added, removed, deleted, changed, assigned, unassigned): a scan
  *   saw the tenant differ from the scan before (see src/scan/history.ts).
  *   Nobody told the tool; it knows what, not who or why.
  * - **Pushed**: the tool itself wrote a staged change to the tenant.
@@ -117,6 +117,7 @@ function insertEvents(
   scan: { id: number | bigint; tenant: string; scannedAt: string },
   previous: { scannedAt: string; settings: ScannedSetting[] },
   current: ScannedSetting[],
+  currentPolicies?: ReadonlySet<string>,
 ): void {
   const insert = db.prepare(
     `INSERT INTO setting_history (tenant, setting_key, scan_id, occurred_at, since, kind, policy_id, policy_name, from_value, to_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -128,10 +129,10 @@ function insertEvents(
        WHERE tenant = ? AND setting_key = ? AND policy_id = ? AND kind = 'pushed' AND confirmed_at IS NULL AND to_value = ? AND occurred_at <= ?
        ORDER BY occurred_at DESC LIMIT 1)`,
   );
-  for (const event of diffScans(previous.settings, current)) {
+  for (const event of diffScans(previous.settings, current, currentPolicies)) {
     // What a push did is already on record, with who and why. Seeing it in the tenant confirms that entry; it isn't a second change.
     // A pushed removal is on record as a change to "Not configured"; the scan sees the policy no longer setting it.
-    const seen = event.kind === "changed" || event.kind === "added" ? event.to : event.kind === "removed" ? NOT_CONFIGURED : undefined;
+    const seen = event.kind === "changed" || event.kind === "added" ? event.to : event.kind === "removed" || event.kind === "deleted" ? NOT_CONFIGURED : undefined;
     if (seen !== undefined) {
       const confirmed = confirm.run(scan.scannedAt, scan.tenant, event.settingKey, event.policyId, seen, scan.scannedAt);
       if (Number(confirmed.changes) > 0) continue;
@@ -146,12 +147,17 @@ function insertEvents(
  * are in. A tenant's first scan has nothing to compare with and records
  * nothing.
  */
-export function recordHistoryForScan(db: DatabaseSync, scan: { id: number | bigint; tenant: string; scannedAt: string }, current: ScannedSetting[]): void {
+export function recordHistoryForScan(
+  db: DatabaseSync,
+  scan: { id: number | bigint; tenant: string; scannedAt: string },
+  current: ScannedSetting[],
+  currentPolicies?: ReadonlySet<string>,
+): void {
   const previous = db.prepare(`SELECT id, scanned_at FROM scans WHERE tenant = ? AND id <> ? ORDER BY scanned_at DESC, id DESC LIMIT 1`).get(scan.tenant, scan.id) as
     | { id: number; scanned_at: string }
     | undefined;
   if (!previous) return;
-  insertEvents(db, scan, { scannedAt: previous.scanned_at, settings: settingsOfScan(db, previous.id) }, current);
+  insertEvents(db, scan, { scannedAt: previous.scanned_at, settings: settingsOfScan(db, previous.id) }, current, currentPolicies);
 }
 
 /**

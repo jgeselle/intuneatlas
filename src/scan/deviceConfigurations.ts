@@ -103,13 +103,15 @@ function findOptionItemId(options: Map<string, string> | undefined, matches: (te
   return undefined;
 }
 
-/** `unread` is told how many profiles are of a type the scan doesn't read (see scan/notScanned.ts). */
-export async function fetchLegacyDeviceConfigurations(token: string, unread?: (count: number) => void): Promise<RawPolicy[]> {
+/** `unread` is told how many profiles are of a type the scan doesn't read (see scan/notScanned.ts), `read` the ids of all the others. */
+export async function fetchLegacyDeviceConfigurations(token: string, unread?: (count: number) => void, read?: (ids: string[]) => void): Promise<RawPolicy[]> {
   // From beta: several of the types read exist only there, and the others have most of their properties only there.
   const configs = await graphGetAll<GraphDeviceConfiguration>(token, "/deviceManagement/deviceConfigurations?$expand=Assignments", GRAPH_BETA_BASE);
   unread?.(configs.filter((c) => !readProfileTypeOf(c["@odata.type"]) && c["@odata.type"] !== WINDOWS10_CUSTOM_CONFIGURATION).length);
 
   const relevant = configs.filter((c) => readProfileTypeOf(c["@odata.type"]));
+  // Every profile that was read, also one that sets nothing and so isn't among the policies returned: it still exists.
+  read?.(configs.filter((c) => readProfileTypeOf(c["@odata.type"]) || c["@odata.type"] === WINDOWS10_CUSTOM_CONFIGURATION).map((c) => c.id));
 
   const policies: RawPolicy[] = configs.filter((c) => c["@odata.type"] === WINDOWS10_CUSTOM_CONFIGURATION).flatMap(customProfile);
   for (const config of relevant) {

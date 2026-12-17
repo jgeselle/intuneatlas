@@ -56,3 +56,25 @@ test("diffScans: the first scan that reads compliance settings doesn't record th
   const later = [...after, setting("compliance.windows10.tpmRequired", [source("c1", "Require")])];
   assert.deepEqual(diffScans(after, later).map((e) => [e.settingKey, e.kind]), [["compliance.windows10.tpmRequired::windows10", "added"]]);
 });
+
+test("diffScans: a policy that is gone from the tenant is deleted; one that only stopped setting something has removed it", () => {
+  const source = (policyId: string, value: string) => ({ policyId, policyName: policyId, value, deployed: true });
+  const before: ScannedSetting[] = [
+    { key: "camera::windows10", sources: [source("kept", "Blocked"), source("gone", "Allowed")] },
+    { key: "usb::windows10", sources: [source("gone", "Blocked")] },
+  ];
+  const after: ScannedSetting[] = [{ key: "usb::windows10", sources: [] }];
+
+  // The later scan still holds "kept" (it sets nothing here any more); "gone" is in it nowhere.
+  const events = diffScans(before, after, new Set(["kept"]));
+  assert.deepEqual(
+    events.map((e) => [e.settingKey, e.policyId, e.kind, e.from]),
+    [
+      ["camera::windows10", "kept", "removed", "Blocked"],
+      ["camera::windows10", "gone", "deleted", "Allowed"],
+      ["usb::windows10", "gone", "deleted", "Blocked"],
+    ],
+  );
+  // A scan that doesn't say which policies it saw: as before, removed.
+  assert.deepEqual(diffScans(before, after).map((e) => e.kind), ["removed", "removed", "removed"]);
+});

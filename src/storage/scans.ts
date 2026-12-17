@@ -106,6 +106,7 @@ export function recordScan(report: ScanReport): void {
       db,
       { id: scanId, tenant: report.tenant, scannedAt: report.scannedAt },
       report.settings.filter((e) => e.state !== "Missing"),
+      report.policies ? new Set(Object.keys(report.policies)) : undefined,
     );
 
     // With its history written, the scan this one was compared with is no longer needed for anything.

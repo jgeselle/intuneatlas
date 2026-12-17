@@ -5,7 +5,10 @@ import type { SettingIndexSource } from "./types.js";
  * What happened to one setting in one policy between two scans.
  *
  * - added / removed: the policy started, or stopped, setting it (a policy
- *   that was created or deleted shows up as this for each of its settings)
+ *   that was created shows up as "added" for each of its settings)
+ * - deleted: the policy itself is gone from the tenant, and with it this
+ *   setting of its — told apart from "removed" where the scan says which
+ *   policies it saw
  * - changed: the policy sets it to something else
  * - assigned / unassigned: the policy's value is the same, but the policy
  *   now reaches someone, or no longer does
@@ -16,7 +19,7 @@ import type { SettingIndexSource } from "./types.js";
  * viewer has active, not on the tenant) and anything that was staged and
  * then taken back.
  */
-export type SettingEventKind = "added" | "removed" | "changed" | "assigned" | "unassigned";
+export type SettingEventKind = "added" | "removed" | "deleted" | "changed" | "assigned" | "unassigned";
 
 export interface SettingEvent {
   settingKey: string;
@@ -45,7 +48,7 @@ const areaOf = (setting: ScannedSetting) => (isComplianceDefinition(setting.defi
  * tool read them), those settings didn't appear in the tenant — the tool
  * started seeing them. Nothing is recorded as "added" for that area.
  */
-export function diffScans(previous: ScannedSetting[], current: ScannedSetting[]): SettingEvent[] {
+export function diffScans(previous: ScannedSetting[], current: ScannedSetting[], currentPolicies?: ReadonlySet<string>): SettingEvent[] {
   const before = new Map(previous.map((setting) => [setting.key, setting]));
   const seenBefore = new Set(previous.map(areaOf));
   const events: SettingEvent[] = [];
@@ -70,7 +73,11 @@ export function diffScans(previous: ScannedSetting[], current: ScannedSetting[])
     for (const source of setting.sources) {
       if (after.get(setting.key)?.has(source.policyId)) continue;
       // The policy's last known name: it may be gone altogether.
-      events.push({ settingKey: setting.key, kind: "removed", policyId: source.policyId, policyName: source.policyName, from: source.value });
+      // `currentPolicies` is every policy the later scan holds, also one that sets nothing any more, and one it
+      // couldn't see but knows of (see scan/merge.ts). A policy in neither is gone. Without it (a scan stored
+      // before it kept its policies) a deleted policy's settings read as "removed", as they always did.
+      const kind = currentPolicies && !currentPolicies.has(source.policyId) ? "deleted" : "removed";
+      events.push({ settingKey: setting.key, kind, policyId: source.policyId, policyName: source.policyName, from: source.value });
     }
   }
   return events;

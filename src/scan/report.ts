@@ -97,9 +97,10 @@ export async function buildReport(token: string, flow: string, tenant: string, b
       return none;
     });
   let otherProfiles = 0;
+  let legacyIds: string[] = [];
   const [policies, legacyPolicies, adminTemplates, compliance, enrollmentConfigurations, tenantName, notRead] = await Promise.all([
     readable("catalog", fetchConfigurationPolicies(token), []),
-    readable("legacy", fetchLegacyDeviceConfigurations(token, (count) => (otherProfiles = count)), []),
+    readable("legacy", fetchLegacyDeviceConfigurations(token, (count) => (otherProfiles = count), (ids) => (legacyIds = ids)), []),
     readable("adminTemplate", fetchAdminTemplates(token), []),
     readable("compliance", fetchCompliancePolicies(token), { policies: [], settings: [] }),
     readable("enrollment", fetchEnrollmentConfigurations(token), []),
@@ -130,7 +131,7 @@ export async function buildReport(token: string, flow: string, tenant: string, b
   const seen: Record<string, { kind: PolicyKind; seenAt: string }> = {};
   const saw = (kind: PolicyKind, ids: string[]) => ids.forEach((id) => (seen[id] = { kind, seenAt: scannedAt }));
   saw("catalog", policies.map((p) => p.id));
-  saw("legacy", legacyPolicies.map((p) => p.id));
+  saw("legacy", [...legacyIds, ...legacyPolicies.map((p) => p.id)]);
   saw("adminTemplate", adminTemplates.map((p) => p.id));
   saw("compliance", [...compliancePolicies, ...compliance.settings].map((p) => p.id));
   saw("enrollment", enrollmentConfigurations.map((p) => p.id));

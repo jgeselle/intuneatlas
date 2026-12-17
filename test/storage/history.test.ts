@@ -224,5 +224,6 @@ test("history: a scan of part of the tenant, set into the stored one, records no
   // Munich's policy is deleted, and Berlin's scanner finds it gone.
   const later = { ...scan(tenant, "2026-12-03T08:00:00.000Z", [entry("camera", [["berlin", "Allow"]])]), policies: seen("2026-12-03T08:00:00.000Z", ["berlin"]) };
   recordScan(mergeScans(getLatestScan(tenant)!, later, new Set(["munich"])));
-  assert.deepEqual(getSettingHistory(tenant, "defer").map((e) => [e.kind, e.policyId]), [["removed", "munich"]]);
+  // Recorded as what it is: the policy is gone, not a setting taken out of it.
+  assert.deepEqual(getSettingHistory(tenant, "defer").map((e) => [e.kind, e.policyId]), [["deleted", "munich"]]);
 });

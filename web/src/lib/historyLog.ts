@@ -2,7 +2,7 @@
 // a page at a time, each answer kept: it only changes with a sync or a push, so the Changes page
 // shows a kept answer at once. `stamp` names that moment (the scan's time and how many pushes this
 // page has made); a different one starts over.
-import type { HistoryPage } from "../types.js";
+import type { HistoryPage, LogEvent } from "../types.js";
 
 export const LOG_PAGE_SIZE = 100;
 
@@ -70,4 +70,35 @@ export async function loadMoreHistory(stamp: string, filter: LogFilter): Promise
 /** What's kept for this filter, if anything — shown straight away. */
 export function heldHistoryLog(stamp: string, filter: LogFilter): HistoryPage | undefined {
   return keptStamp === stamp ? kept.get(keyOf(filter)) : undefined;
+}
+
+/** A policy that was deleted, with each setting it had: one row of the log instead of one per setting. */
+export interface DeletedPolicy {
+  deleted: LogEvent[];
+}
+
+/**
+ * The log's rows for a list of events: a deleted policy's settings, which
+ * a scan records one by one, become a single row where the first of them
+ * stood. Everything else stays as it is, in order.
+ */
+export function logRows(events: LogEvent[]): Array<LogEvent | DeletedPolicy> {
+  const rows: Array<LogEvent | DeletedPolicy> = [];
+  const byPolicy = new Map<string, DeletedPolicy>();
+  for (const event of events) {
+    if (event.kind !== "deleted") {
+      rows.push(event);
+      continue;
+    }
+    // The same policy deleted, seen by the same scan.
+    const key = event.policyId + "\n" + event.at;
+    const row = byPolicy.get(key);
+    if (row) row.deleted.push(event);
+    else {
+      const first = { deleted: [event] };
+      byPolicy.set(key, first);
+      rows.push(first);
+    }
+  }
+  return rows;
 }
