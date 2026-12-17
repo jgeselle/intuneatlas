@@ -115,10 +115,14 @@ Around that:
   a check that the tenant still holds the value the change was staged from. Intune takes a policy's
   settings as a whole, so a push writes the policy back with the one setting changed: an edit someone
   makes to another setting of that policy in the few seconds between is lost. Pushing needs a write
-  permission the app doesn't have unless you add it.
+  permission the app doesn't have unless you add it. A shared instance started with
+  `--second-person` lets a change be pushed only by someone other than who staged it.
 - **A history per setting.** Every scan is compared with the one before, and
   what changed — a value, a policy starting or no longer setting it, an
-  assignment — is kept on the setting, whoever made the change and wherever.
+  assignment, a policy deleted — is kept on the setting, whoever made the
+  change and wherever. With one optional permission the entry also names who
+  changed the policy, from Intune's audit log. An earlier value can be set
+  back from its entry, staged and reviewed like any change.
 - **Scans kept.** The last 10 scans of a tenant are kept in full; older ones
   are emptied when the next scan is stored, so the database stops growing.
   The history of changes is kept either way. An Intune or Global

@@ -248,6 +248,10 @@
             policy assigned to a parent group isn't counted for the groups inside it.
             <br>One more is optional: <code>DeviceManagementScripts.Read.All</code>, used only to show a custom
             compliance script by its name. Without it the script's rules still show.
+            <br>And one more: <code>DeviceManagementApps.Read.All</code>. Despite its name it is the permission
+            Microsoft Graph puts Intune's audit log behind, and IntuneAtlas uses it for nothing else: with it, a
+            setting's history names who changed or deleted the policy. Without it the history still says what
+            changed, only not who.
             <br><b>Only if you want to push changes to Intune from the app</b>, also add
             <code>DeviceManagementConfiguration.ReadWrite.All</code> (delegated) and grant admin consent for it.
             It is the one permission that lets the app write. Sign-in never asks for it; it is used only at the
@@ -358,7 +362,11 @@
           everyone working on the same tenant. The bell beside the sidebar's collapse button shows what's due. A setting's
           <b>History</b> lists what each
           scan has seen change: a policy starting or no longer setting it, a changed value, an assignment
-          gained or lost — including changes made directly in the Intune portal.
+          gained or lost, a policy deleted — including changes made directly in the Intune portal. Where
+          Intune's audit log can be read (an optional permission, see <a href="#register-app">registering the
+          app</a>), an entry also names who changed the policy between the two scans; the audit log names the
+          policy, not the setting. An earlier value can be set back from its entry: it goes into that policy's
+          editor and is staged, reviewed and pushed like any change.
         </p>
         <p>
           <b>Export CSV</b>, beside the search box on the Settings and Compliance pages, downloads the rows on
@@ -399,7 +407,9 @@
           their role and scope tags show them, a scan of theirs refreshes just that part and keeps the rest,
           and a push is checked by Intune like any change in the admin center. Anyone can add notes, stage,
           review and push; only an Intune or Global Administrator in Entra can add or remove baselines, or
-          edit someone else's notes and changes. Reviews, notes and history are then the team's, not one
+          edit someone else's notes and changes. Started with <code>--second-person</code> (see the
+          <a href="/docs/cli.html">CLI reference</a>), the instance lets a staged change be pushed only by
+          someone other than who staged it. Reviews, notes and history are then the team's, not one
           person's.
         </p>
         <p>There are two ways to share it. Hosting it on Azure is the simpler one.</p>

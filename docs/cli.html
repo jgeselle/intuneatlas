@@ -255,6 +255,7 @@
           <tr><td>--baseline &lt;path&gt;</td><td>Folder of baselines to use instead of the tenant's own (<code>~/.intuneatlas/tenants/&lt;tenant-id&gt;/baselines</code>). Baselines in a folder given this way can't be added, renamed or removed from the web UI.</td></tr>
           <tr><td>--host &lt;address&gt;</td><td>Interface to bind to (default: <code>127.0.0.1</code>, this machine only). Anything else — e.g. <code>0.0.0.0</code> — shares it with a team; each teammate signs in with their own Microsoft account.</td></tr>
           <tr><td>--redirect-uri &lt;url&gt;</td><td>Where Entra sends you back after sign-in, if your app registration can't have <code>http://localhost:7878/auth/callback</code> added — e.g. <code>http://localhost:7878</code> matches a registered <code>http://localhost</code>, since Entra ignores a localhost address's port. Open the app at that same address.</td></tr>
+          <tr><td>--second-person</td><td>A staged change can only be pushed by someone other than who staged it; for a new policy, by someone who staged none of its settings. For an instance a team shares. It is set here and not in the app, so nobody it applies to can turn it off.</td></tr>
           <tr><td>--persist</td><td>Register this exact command to run in the background, starting at boot and restarting on failure (Windows: Scheduled Task as SYSTEM; Linux: systemd service as root). Requires <code>--tenant</code>, <code>--client-id</code>, and an elevated/root shell — the background service can't prompt for either at boot, or read the client ID saved for your own interactive login.</td></tr>
           <tr><td>--stop</td><td>Stop and remove a previously <code>--persist</code>'d background instance</td></tr>
         </table>
@@ -278,6 +279,7 @@
           <tr><td>INTUNEATLAS_CLIENT_SECRET</td><td><code>--client-secret</code>, for <code>login</code>, <code>scan</code> and <code>check --scan</code></td></tr>
           <tr><td>INTUNEATLAS_HOST</td><td><code>--host</code></td></tr>
           <tr><td>INTUNEATLAS_REDIRECT_URI</td><td><code>--redirect-uri</code></td></tr>
+          <tr><td>INTUNEATLAS_SECOND_PERSON</td><td><code>--second-person</code>, when set to <code>1</code></td></tr>
           <tr><td>INTUNEATLAS_PORT</td><td>The port to listen on (default <code>7878</code>)</td></tr>
           <tr><td>INTUNEATLAS_DEBUG</td><td>Set to <code>1</code> to print the full error, with its stack trace, when a command fails</td></tr>
         </table>
