@@ -315,8 +315,15 @@
             category. Each setting is in one of six states: Conflict, Differs from baseline, Missing, Not assigned,
             Meets baseline or Not checked. Rows of custom OMA-URI profiles are settings too, one per row, by
             their OMA-URI. Intune encrypts their text and certificate values, so those show by file name or
-            as encrypted, and they can't be edited in the app. A Device restrictions profile shows the few
-            switches the app reads, and only those it blocks: one left alone is not configured. The settings
+            as encrypted, and they can't be edited in the app. Device configuration profiles made from a
+            template are listed by what they set, each under the name Graph gives it: Device restrictions,
+            Endpoint protection, update rings, Delivery optimization and Identity protection, where two
+            profiles for the same devices that disagree are a conflict, and Wi-Fi, VPN, certificate, e-mail
+            and the other kinds, which sit side by side and never conflict. A key, a secret or a file such a
+            profile holds shows as Hidden or by its file name. A switch left off is not listed. These
+            settings can't be edited in the app, aren't held against a baseline, and aren't compared with
+            the Settings Catalog setting that may do the same, except for a few Device restrictions
+            switches (camera, Bluetooth, Cortana, screen capture, USB) that share its row. The settings
             of Administrative Templates profiles are listed as well, each as Enabled with its options or
             Disabled, under its Group Policy path. They are compared with each other, not with the Settings
             Catalog setting that may do the same, and they aren't held against a baseline. One can be
@@ -361,7 +368,7 @@
         <p>
           Under <b>Sync now</b>, a line starting <b>Not read</b> names what the last scan left out: kinds of
           policy the scanner's Intune role may not read, and policies the app doesn't read at all —
-          security baselines from the older templates, and device configuration profiles of other types. A setting configured only there shows as Missing. A policy
+          security baselines from the older templates, custom profiles of platforms other than Windows, and profile types newer than the app. A setting configured only there shows as Missing. A policy
           the last scan didn't see, because whoever ran it sees only part of the tenant, is shown with the
           date it was <b>last seen</b>.
         </p>
@@ -513,8 +520,9 @@
         <div class="note">
           <b>What can be pushed.</b> Settings Catalog policies, including those created from a template
           (endpoint security policies, security baselines), compliance policies (Linux included) with their
-          actions for noncompliance and custom compliance rules, the tenant-wide compliance settings, and the
-          few legacy Device Restrictions switches the app reads. A custom compliance rule can be changed or
+          actions for noncompliance and custom compliance rules, the tenant-wide compliance settings, the
+          settings of Administrative Templates profiles, and the few Device restrictions switches that
+          share a Settings Catalog setting's row. A custom compliance rule can be changed or
           removed here; a new rule is added in Intune, where its messages for users are written.
         </div>
       </section>

@@ -227,7 +227,7 @@ part is asked to follow the [code of conduct](./CODE_OF_CONDUCT.md).
 - [x] Taking a setting out of a policy, staged and pushed like any change
 - [x] Pushing a reviewed change to Intune from the Changes page — Settings Catalog policies (template-based ones such as endpoint security included), compliance policies and the tenant-wide compliance settings; recorded in the setting's history with who and why
 - [ ] Enrollment configurations as settings — they are listed by name and assignment only
-- [ ] Legacy (template-based) device configuration profiles beyond a handful of Windows Device Restrictions settings
+- [x] Device configuration profiles made from a template (Device restrictions, Endpoint protection, update rings, Wi-Fi, VPN, certificates and the rest), each thing they set as a setting — read only, compared with each other and not with Settings Catalog settings
 - [x] `intuneatlas search` and `intuneatlas check` — the last scan searched, or checked against a baseline (a folder or a URL) for one group, from the terminal, with an exit code for scheduled jobs
 - [x] Container image and an Azure Container Apps template with a "Deploy to Azure" button — see [`infra/azure`](./infra/azure)
 - [ ] Scheduled scans for a hosted instance — today someone signed in starts each scan
