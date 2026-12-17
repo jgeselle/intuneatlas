@@ -433,6 +433,8 @@ function HistoryList({ events, restore }: { events: HistoryEntry[] | undefined; 
                   )}
                 </p>
               )}
+              {/* From Intune's audit log: who wrote to the policy between the two scans — it doesn't say which setting. */}
+              {event.changedBy && <p className="mt-1.5 text-stone-500 [overflow-wrap:anywhere]">Policy {event.kind === "deleted" ? "deleted" : "changed"} by {event.changedBy}</p>}
               {restore?.(event) && (
                 // Puts the earlier value into that policy's card above, to be staged from there like any change.
                 <button

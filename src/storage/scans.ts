@@ -1,6 +1,7 @@
 import { getDb } from "./db.js";
 import { ensureHistoryBackfilled, recordHistoryForScan } from "./history.js";
 import { pruneScans } from "./retention.js";
+import type { PolicyAuditEvent } from "../scan/audit.js";
 import type { ScanReport } from "../scan/report.js";
 import type { RawSimplePolicy, SettingSchema } from "../scan/types.js";
 import { normalizeState } from "../scan/states.js";
@@ -43,7 +44,8 @@ interface PolicySnapshotRow {
 }
 
 /** Persists a scan and every row of it — the scan-history record this whole storage layer exists for. */
-export function recordScan(report: ScanReport): void {
+/** `audit`: who wrote to which policy since the tenant's last scan, where that could be read — it names the history's entries (see scan/audit.ts). */
+export function recordScan(report: ScanReport, audit?: PolicyAuditEvent[]): void {
   const db = getDb();
   // Before this scan joins the others: history for the scans already stored must not include it twice.
   ensureHistoryBackfilled();
@@ -107,6 +109,7 @@ export function recordScan(report: ScanReport): void {
       { id: scanId, tenant: report.tenant, scannedAt: report.scannedAt },
       report.settings.filter((e) => e.state !== "Missing"),
       report.policies ? new Set(Object.keys(report.policies)) : undefined,
+      audit,
     );
 
     // With its history written, the scan this one was compared with is no longer needed for anything.

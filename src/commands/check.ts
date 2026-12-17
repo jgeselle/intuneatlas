@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { fetchPolicyAudit } from "../scan/audit.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -68,8 +69,9 @@ export async function runCheck(options: CheckOptions): Promise<{ failed: boolean
       // The baseline is known to the scan, so settings it expects and the tenant lacks are looked up by name.
       const token = await auth.getToken();
       // Set into the stored scan: whoever scans may see only part of the tenant (see scan/merge.ts).
-      raw = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(rules)));
-      recordScan(raw);
+      const previous = getLatestScan(auth.tenantId);
+      raw = await mergeWithPrevious(token, previous, await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(rules)));
+      recordScan(raw, await fetchPolicyAudit(token, previous?.scannedAt));
     } else {
       const stored = tenant ? getLatestScan(tenant) : undefined;
       if (!stored) throw new Error("There is no scan to check yet. Run `intuneatlas scan` first, or pass --scan to scan now.");

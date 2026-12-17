@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { changedBy, type PolicyAuditEvent } from "../scan/audit.js";
 import { diffScans, type ScannedSetting, type SettingEventKind } from "../scan/history.js";
 import { getDb } from "./db.js";
 
@@ -35,6 +36,12 @@ export interface HistoryEntry {
   to?: string;
   /** Pushed only. */
   pushedBy?: string;
+  /**
+   * Observed only, and only where Intune's audit log could be read: who wrote to the policy between the
+   * two scans — sign-in names, or an app's name, several joined by ", ". To the policy, not to this
+   * setting: the log doesn't say which setting (see scan/audit.ts).
+   */
+  changedBy?: string;
   stagedBy?: string;
   reviewedBy?: string;
   reason?: string;
@@ -118,10 +125,18 @@ function insertEvents(
   previous: { scannedAt: string; settings: ScannedSetting[] },
   current: ScannedSetting[],
   currentPolicies?: ReadonlySet<string>,
+  audit?: PolicyAuditEvent[],
 ): void {
   const insert = db.prepare(
-    `INSERT INTO setting_history (tenant, setting_key, scan_id, occurred_at, since, kind, policy_id, policy_name, from_value, to_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO setting_history (tenant, setting_key, scan_id, occurred_at, since, kind, policy_id, policy_name, from_value, to_value, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
+  // Who wrote to each policy between the two scans, where the audit log was read (see scan/audit.ts) — asked once per policy.
+  const actors = new Map<string, string | null>();
+  const actorsOf = (policyId: string, deleted: boolean) => {
+    const key = policyId + (deleted ? "\ndeleted" : "");
+    if (!actors.has(key)) actors.set(key, changedBy(audit, policyId, { since: previous.scannedAt, until: scan.scannedAt, deleted }).join(", ") || null);
+    return actors.get(key)!;
+  };
   // A pushed change this scan is the first to see: same setting, same policy, the value that was pushed.
   const confirm = db.prepare(
     `UPDATE setting_history SET confirmed_at = ? WHERE id = (
@@ -137,7 +152,7 @@ function insertEvents(
       const confirmed = confirm.run(scan.scannedAt, scan.tenant, event.settingKey, event.policyId, seen, scan.scannedAt);
       if (Number(confirmed.changes) > 0) continue;
     }
-    insert.run(scan.tenant, event.settingKey, scan.id, scan.scannedAt, previous.scannedAt, event.kind, event.policyId, event.policyName, event.from ?? null, event.to ?? null);
+    insert.run(scan.tenant, event.settingKey, scan.id, scan.scannedAt, previous.scannedAt, event.kind, event.policyId, event.policyName, event.from ?? null, event.to ?? null, actorsOf(event.policyId, event.kind === "deleted"));
   }
 }
 
@@ -152,12 +167,13 @@ export function recordHistoryForScan(
   scan: { id: number | bigint; tenant: string; scannedAt: string },
   current: ScannedSetting[],
   currentPolicies?: ReadonlySet<string>,
+  audit?: PolicyAuditEvent[],
 ): void {
   const previous = db.prepare(`SELECT id, scanned_at FROM scans WHERE tenant = ? AND id <> ? ORDER BY scanned_at DESC, id DESC LIMIT 1`).get(scan.tenant, scan.id) as
     | { id: number; scanned_at: string }
     | undefined;
   if (!previous) return;
-  insertEvents(db, scan, { scannedAt: previous.scanned_at, settings: settingsOfScan(db, previous.id) }, current, currentPolicies);
+  insertEvents(db, scan, { scannedAt: previous.scanned_at, settings: settingsOfScan(db, previous.id) }, current, currentPolicies, audit);
 }
 
 /**
@@ -198,7 +214,8 @@ function toEntry(row: HistoryRow): HistoryEntry {
     policyName: row.policy_name,
     ...(row.from_value !== null ? { from: row.from_value } : {}),
     ...(row.to_value !== null ? { to: row.to_value } : {}),
-    ...(row.actor_name ? { pushedBy: row.actor_name } : {}),
+    // One column, two meanings: who pushed it from here, or who the audit log says wrote to the policy.
+    ...(row.actor_name ? (row.kind === "pushed" ? { pushedBy: row.actor_name } : { changedBy: row.actor_name }) : {}),
     ...(row.staged_by_name ? { stagedBy: row.staged_by_name } : {}),
     ...(row.reviewed_by ? { reviewedBy: row.reviewed_by } : {}),
     ...(row.reason ? { reason: row.reason } : {}),

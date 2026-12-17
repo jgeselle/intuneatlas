@@ -227,3 +227,33 @@ test("history: a scan of part of the tenant, set into the stored one, records no
   // Recorded as what it is: the policy is gone, not a setting taken out of it.
   assert.deepEqual(getSettingHistory(tenant, "defer").map((e) => [e.kind, e.policyId]), [["deleted", "munich"]]);
 });
+
+test("history: where the audit log was read, an entry names who wrote to its policy between the two scans, and who deleted it", () => {
+  const tenant = "audited-tenant";
+  const seen = (at: string, ids: string[]) => Object.fromEntries(ids.map((id) => [id, { kind: "catalog" as const, seenAt: at }]));
+  const audit = (at: string, policyId: string, by: string, deleted = false) => ({ at, policyId, by, deleted });
+  recordScan({ ...scan(tenant, "2026-12-01T08:00:00.000Z", [entry("camera", [["a", "Block"]]), entry("usb", [["a", "Block"], ["b", "Allow"]]), entry("wifi", [["c", "On"]])]), policies: seen("2026-12-01T08:00:00.000Z", ["a", "b", "c"]) });
+  recordScan(
+    { ...scan(tenant, "2026-12-02T08:00:00.000Z", [entry("camera", [["a", "Allow"]]), entry("usb", [["a", "Block"], ["b", "Block"]])]), policies: seen("2026-12-02T08:00:00.000Z", ["a", "b"]) },
+    [
+      // Before the earlier scan: part of what that scan already saw.
+      audit("2026-12-01T07:00:00Z", "a", "early@contoso.com"),
+      audit("2026-12-01T09:00:00Z", "a", "kim@contoso.com"),
+      audit("2026-12-01T10:00:00Z", "a", "Automation app"),
+      audit("2026-12-01T11:00:00Z", "a", "kim@contoso.com"),
+      // Created it once upon a time is not who deleted it.
+      audit("2026-12-01T09:30:00Z", "c", "kim@contoso.com"),
+      audit("2026-12-01T12:00:00Z", "c", "sam@contoso.com", true),
+    ],
+  );
+  const of = (key: string) => getSettingHistory(tenant, key).map((e) => [e.kind, e.policyId, e.changedBy, e.pushedBy]);
+  assert.deepEqual(of("camera"), [["changed", "a", "kim@contoso.com, Automation app", undefined]]);
+  assert.deepEqual(of("usb"), [["changed", "b", undefined, undefined]], "nobody in the log for that policy: no name");
+  assert.deepEqual(of("wifi"), [["deleted", "c", "sam@contoso.com", undefined]]);
+  // Found by name in the log on the Changes page.
+  assert.deepEqual(getRecentHistory(tenant, { words: ["kim@contoso"] }).map((e) => e.settingKey), ["camera"]);
+
+  // A scan without the log, as before: entries without a name.
+  recordScan({ ...scan(tenant, "2026-12-03T08:00:00.000Z", [entry("camera", [["a", "Block"]]), entry("usb", [["a", "Block"], ["b", "Block"]])]), policies: seen("2026-12-03T08:00:00.000Z", ["a", "b"]) });
+  assert.equal(getSettingHistory(tenant, "camera")[0].changedBy, undefined);
+});

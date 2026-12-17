@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { fetchPolicyAudit } from "../scan/audit.js";
 import { resolveAuth, type ResolveAuthOptions } from "../auth/index.js";
 import { baselineDirs, loadBaselines } from "../baselines/loader.js";
 import { applyBaselinesToReport, baselineDefinitionIds, buildReport } from "../scan/report.js";
@@ -21,8 +22,9 @@ export async function runScan(options: ScanOptions): Promise<void> {
   // definitions they mention — what a setting is called, not how it's judged.)
   const baselineRules = await loadBaselines(baselineDirs(auth.tenantId, options.baseline));
   // Set into the stored scan: whoever scans may see only part of the tenant (see scan/merge.ts).
-  const rawReport = await mergeWithPrevious(token, getLatestScan(auth.tenantId), await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(baselineRules)));
-  recordScan(rawReport);
+  const previous = getLatestScan(auth.tenantId);
+  const rawReport = await mergeWithPrevious(token, previous, await buildReport(token, auth.flow, auth.tenantId, baselineDefinitionIds(baselineRules)));
+  recordScan(rawReport, await fetchPolicyAudit(token, previous?.scannedAt));
 
   const report = applyBaselinesToReport(rawReport, baselineRules);
   const json = JSON.stringify(report, null, 2);

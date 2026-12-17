@@ -416,7 +416,7 @@ function DeletedPolicyRow({ events }: { events: LogEvent[] }) {
         <span className="min-w-0 text-sm font-medium text-stone-800 [overflow-wrap:anywhere]">{first.policyName}</span>
         <details className="mt-0.5 text-stone-500">
           <summary className="cursor-pointer select-none hover:text-stone-700 focus:outline-none focus-visible:underline">
-            Policy deleted · {events.length === 1 ? "1 setting" : events.length + " settings"}
+            Policy deleted{first.changedBy ? " by " + first.changedBy : ""} · {events.length === 1 ? "1 setting" : events.length + " settings"}
           </summary>
           <ul className="mt-1.5 space-y-1">
             {events.map((event) => (
@@ -461,6 +461,7 @@ function LogRow({ event, onOpen }: { event: LogEvent; onOpen?: () => void }) {
           ) : (
             <>
               {SEEN_TEXT[event.kind] ?? event.kind} {event.policyName}
+              {event.changedBy ? " · policy changed by " + event.changedBy : ""}
             </>
           )}
         </p>

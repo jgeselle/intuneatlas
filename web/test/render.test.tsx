@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { renderToString } from "react-dom/server";
 import { buildSettingIndex } from "../../src/scan/index.js";
 import type { RawPolicy } from "../../src/scan/types.js";
-import { BaselineReleaseList } from "../src/components/bits.js";
+import { BaselineReleaseList, HistoryList } from "../src/components/bits.js";
 import { SettingDrawer } from "../src/components/SettingDrawer.js";
 import { NotReadCard, SyncControl } from "../src/components/SyncControl.js";
 import { ConnectScreen } from "../src/ConnectScreen.js";
@@ -260,4 +260,12 @@ test("the Missing count says how many policies weren't read, when there are both
   assert.doesNotMatch(page([entry], 3), /not read/);
   assert.doesNotMatch(page([entry, missing], 0), /not read/);
   assert.doesNotMatch(page([entry, missing]), /not read/);
+});
+
+test("a setting's history names who changed or deleted the policy where the audit log said so, and nobody where it didn't", () => {
+  const seen = (id: number, kind: "changed" | "deleted" | "removed", changedBy?: string) => ({ id, at: "2026-12-10T08:00:00Z", since: "2026-12-09T08:00:00Z", kind, policyId: "p" + id, policyName: "Policy " + id, from: "Off", ...(kind === "changed" ? { to: "On" } : {}), ...(changedBy ? { changedBy } : {}) });
+  const html = renderToString(<HistoryList events={[seen(1, "changed", "kim@contoso.com, Automation app"), seen(2, "deleted", "sam@contoso.com"), seen(3, "removed")]} />).replaceAll("<!-- -->", "");
+  assert.match(html, /Policy changed by kim@contoso\.com, Automation app/);
+  assert.match(html, /Policy deleted by sam@contoso\.com/);
+  assert.equal(html.match(/Policy (changed|deleted) by/g)?.length, 2);
 });
