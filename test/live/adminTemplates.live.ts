@@ -5,7 +5,7 @@ import { seedAdminTemplates, type SeededAdminTemplates } from "../../scripts/see
 import { pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
 import { summarizeSources } from "../../src/scan/index.js";
 import type { ScanReport } from "../../src/scan/report.js";
-import type { SettingValueNode } from "../../src/scan/types.js";
+import type { SettingSchema, SettingValueNode } from "../../src/scan/types.js";
 import { remove, scanUntil, writeClient, writeToken } from "./tenant.js";
 
 // Real Administrative Templates profiles: that the read-only app is handed their settings and options
@@ -13,7 +13,7 @@ import { remove, scanUntil, writeClient, writeToken } from "./tenant.js";
 
 let client: SeedClient;
 let report: ScanReport;
-const seeded: SeededAdminTemplates = { profileIds: [], definitions: { autoplay: "", autorun: "", screenSaver: "" } };
+const seeded: SeededAdminTemplates = { profileIds: [], definitions: { autoplay: "", autorun: "", screenSaver: "", homePage: "", blockedExtensions: "" } };
 
 /** The setting's row, with only the two profiles this test made: the tenant's other test profiles may set it too. */
 const rowOf = (definition: keyof SeededAdminTemplates["definitions"]) => {
@@ -144,4 +144,23 @@ test("live admin templates push: a setting is taken out of a profile, and the re
   report = await scanUntil((r) => (inProfile(r, "autorun", B) ? "profile B still sets it" : undefined));
   assert.ok(inProfile(report, "autorun", A), "profile A still sets it");
   assert.equal(inProfile(report, "autoplay", B)!.value, "Enabled\nTurn off Autoplay on: All drives");
+});
+
+test("live admin templates push: settings of an imported template (Microsoft Edge) are enabled with a text and with a list", async () => {
+  const token = await writeToken();
+  const enable = async (definition: Definition, value: (schema: SettingSchema) => SettingValueNode) => {
+    const { entry } = rowOf(definition);
+    const root = entry.schemas![keyOf(definition)]!;
+    const option = entry.schemas![root.options![0]!.childIds![0]!]!;
+    const node: SettingValueNode = { kind: "choice", definitionId: root.definitionId, name: root.name, optionId: root.options![0]!.id, label: "Enabled", children: [value(option)] };
+    await pushToExistingPolicy(token, { policyId: seeded.profileIds[A]!, definitionId: keyOf(definition), node, schemas: entry.schemas, from: "Disabled" });
+    return option.name;
+  };
+  const url = await enable("homePage", (o) => ({ kind: "simple", definitionId: o.definitionId, name: o.name, value: "https://intranet.example" }));
+  const list = await enable("blockedExtensions", (o) => ({ kind: "simpleCollection", definitionId: o.definitionId, name: o.name, items: ["aaaabbbbccccddddeeeeffffgggghhhh", "*"] }));
+
+  const expected = { homePage: `Enabled\n${url}: https://intranet.example`, blockedExtensions: `Enabled\n${list}: aaaabbbbccccddddeeeeffffgggghhhh\n${list}: *` };
+  report = await scanUntil((r) => (["homePage", "blockedExtensions"] as const).map((d) => (inProfile(r, d, A)?.value === expected[d] ? undefined : `${d} shows "${inProfile(r, d, A)?.value}"`)).find(Boolean));
+  // Read back with their shape, so they can be changed again.
+  assert.equal(inProfile(report, "blockedExtensions", A)!.structured?.kind, "choice");
 });

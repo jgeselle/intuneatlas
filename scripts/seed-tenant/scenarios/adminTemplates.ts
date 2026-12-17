@@ -57,7 +57,7 @@ function toGraph(value: Value) {
 export interface SeededAdminTemplates {
   group?: CreatedGroup;
   profileIds: string[];
-  definitions: Record<"autoplay" | "autorun" | "screenSaver", string>;
+  definitions: Record<"autoplay" | "autorun" | "screenSaver" | "homePage" | "blockedExtensions", string>;
 }
 
 /** A profile holding these values. `made` is told its id as soon as it exists — before its values are written, which can still fail. */
@@ -82,11 +82,14 @@ export async function createAdminTemplatesProfile(
 }
 
 /** `created` is filled in as objects come into being, so it says what to remove even if a later step fails. */
-export async function seedAdminTemplates(client: SeedClient, created: SeededAdminTemplates = { profileIds: [], definitions: { autoplay: "", autorun: "", screenSaver: "" } }): Promise<SeededAdminTemplates> {
+export async function seedAdminTemplates(client: SeedClient, created: SeededAdminTemplates = { profileIds: [], definitions: { autoplay: "", autorun: "", screenSaver: "", homePage: "", blockedExtensions: "" } }): Promise<SeededAdminTemplates> {
   const autoplay = await findAdminTemplateDefinition(client, "Turn off Autoplay", "machine");
   const autorun = await findAdminTemplateDefinition(client, "Set the default behavior for AutoRun", "machine");
   const screenSaver = await findAdminTemplateDefinition(client, "Screen saver timeout", "user");
-  created.definitions = { autoplay: autoplay.id, autorun: autorun.id, screenSaver: screenSaver.id };
+  // Microsoft Edge's settings are not built in: Intune holds them as an imported template, the kind a tenant's own ADMX files become.
+  const homePage = await findAdminTemplateDefinition(client, "Configure the home page URL", "machine");
+  const blockedExtensions = await findAdminTemplateDefinition(client, "Control which extensions cannot be installed", "machine");
+  created.definitions = { autoplay: autoplay.id, autorun: autorun.id, screenSaver: screenSaver.id, homePage: homePage.id, blockedExtensions: blockedExtensions.id };
 
   const group = (created.group = await createTestGroup(client, "admin templates target"));
   const made = { groupId: group.id, made: (id: string) => created.profileIds.push(id) };
@@ -94,11 +97,13 @@ export async function seedAdminTemplates(client: SeedClient, created: SeededAdmi
     { definition: autoplay, enabled: true, options: { DropdownList: "255" } },
     { definition: autorun, enabled: true, options: { DropdownList: "1" } },
     { definition: screenSaver, enabled: true, options: { DecimalTextBox: 600 } },
+    { definition: homePage, enabled: false },
+    { definition: blockedExtensions, enabled: false },
   ], made);
   await createAdminTemplatesProfile(client, "admin templates B", [
     { definition: autoplay, enabled: true, options: { DropdownList: "181" } },
     { definition: autorun, enabled: false },
   ], made);
-  console.log(`adminTemplates: two profiles for "${group.displayName}" — Autoplay differs (All drives / CD-ROM), AutoRun enabled / disabled, Screen saver timeout 600 in A only.`);
+  console.log(`adminTemplates: two profiles for "${group.displayName}" — Autoplay differs (All drives / CD-ROM), AutoRun enabled / disabled, Screen saver timeout 600 and two disabled Microsoft Edge settings in A only.`);
   return created;
 }
