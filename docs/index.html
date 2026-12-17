@@ -319,8 +319,10 @@
             switches the app reads, and only those it blocks: one left alone is not configured. The settings
             of Administrative Templates profiles are listed as well, each as Enabled with its options or
             Disabled, under its Group Policy path. They are compared with each other, not with the Settings
-            Catalog setting that may do the same, and they can't be edited in the app or held against a
-            baseline. A group of
+            Catalog setting that may do the same, and they aren't held against a baseline. One can be
+            enabled, disabled, given other options or removed from its profile, unless it has an option
+            of a kind the app can't edit, such as a list of names with a value each; a new
+            Administrative Templates profile can't be created in the app. A group of
             sub-settings split between policies, such as Windows Hello for Business, is a conflict only where
             two of them set the same sub-setting differently.
           </li>
