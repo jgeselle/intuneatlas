@@ -335,6 +335,33 @@ test("nobody signed in reads the values and is offered no way to change them", a
   await unmount();
 });
 
+test("an Administrative Templates setting shows each profile's value and its Group Policy path, and offers an admin no way to change it", async () => {
+  const autoplay: SettingIndexEntry = {
+    key: "admx:7e0840a0-a002-45fd-b597-2a1db22ceccb::windows10",
+    name: "Turn off Autoplay",
+    cspPath: "Computer Configuration > Administrative Templates > Windows Components > AutoPlay Policies",
+    category: "AutoPlay Policies",
+    platform: "windows10",
+    values: ["Enabled\nTurn off Autoplay on: All drives", "Disabled"],
+    conflict: true,
+    state: "Conflict",
+    sources: [
+      { policyId: "t1", policyName: "Templates A", value: "Enabled\nTurn off Autoplay on: All drives", deployed: true },
+      { policyId: "t2", policyName: "Templates B", value: "Disabled", deployed: true },
+    ],
+    recs: [],
+  };
+  const { container, unmount } = await open({ entry: autoplay });
+
+  assert.match(textOf(card(container, "Templates A")), /Enabled.*Turn off Autoplay on: All drives/s);
+  assert.match(textOf(card(container, "Templates B")), /Disabled/);
+  assert.match(textOf(container), /Group Policy path/);
+  assert.match(textOf(container), /Computer Configuration > Administrative Templates > Windows Components > AutoPlay Policies/);
+  for (const name of ["Templates A", "Templates B"]) assert.equal(card(container, name).querySelectorAll("input, select, textarea").length, 0, `${name}: nothing to edit the value with`);
+  for (const name of ["Stage change", "Remove from this policy", "Use this value", "Stage to new policy"]) assert.equal(buttons(container, name).length, 0, name);
+  await unmount();
+});
+
 // ------------------------------------------------------------------------
 // The same, in the app itself: from a click to the request, and what the
 // page shows once the server has answered

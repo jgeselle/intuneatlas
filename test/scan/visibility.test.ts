@@ -18,12 +18,14 @@ test("fetchVisiblePolicies: asks with the viewer's token for ids only; a kind th
     if (u.includes("/configurationPolicies?")) return json({ value: [{ id: "cat-1" }, { id: "cat-2" }] });
     if (u.includes("/deviceConfigurations?")) return json({ value: [{ id: "legacy-1" }] });
     if (u.includes("/deviceCompliancePolicies?")) return json({ value: [{ id: "comp-1" }] });
+    if (u.includes("/groupPolicyConfigurations?")) return json({ value: [{ id: "admx-1" }] });
     // This viewer's Intune role has no rights on enrollment, Linux compliance or tenant-wide settings.
     return json({ error: { code: "Forbidden" } }, 403);
   }) as typeof fetch;
 
   const visible = await fetchVisiblePolicies("viewer-token");
   assert.deepEqual([...visible.entries()].sort(), [
+    ["admx-1", "adminTemplate"],
     ["cat-1", "catalog"],
     ["cat-2", "catalog"],
     ["comp-1", "compliance"],

@@ -71,4 +71,9 @@ function isCustomOmaSetting(entry: Pick<SettingIndexEntry, "key"> | undefined): 
   return Boolean(entry?.key?.startsWith("omauri:"));
 }
 
-export { initialsOf, sinceLabel, platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting };
+/** A setting of an Administrative Templates profile — read only (see the server's scan/adminTemplates.ts). */
+function isAdminTemplateSetting(entry: Pick<SettingIndexEntry, "key"> | undefined): boolean {
+  return Boolean(entry?.key?.startsWith("admx:"));
+}
+
+export { initialsOf, sinceLabel, platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting };

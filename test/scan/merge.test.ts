@@ -104,6 +104,15 @@ test("policiesGone: gone only when every place it could be answers 404; forbidde
   assert.deepEqual(asked.sort(), ["configurationPolicies/deleted", "configurationPolicies/out-of-scope", "deviceConfigurations/deleted"]);
 });
 
+test("policiesGone: an Administrative Templates profile is looked for where those are, and gone when it isn't there", async (t) => {
+  const asked = mockGraph(t, (path) => (path.endsWith("/kept") ? 200 : 404));
+  const before = scan(MONDAY, [], { deleted: "adminTemplate", kept: "adminTemplate" });
+  const after = scan(TUESDAY, [], {});
+
+  assert.deepEqual([...(await policiesGone("token", before, after))], ["deleted"]);
+  assert.deepEqual(asked.sort(), ["groupPolicyConfigurations/deleted", "groupPolicyConfigurations/kept"]);
+});
+
 test("policiesGone: as Intune answers live — a policy outside the scanner's scope tags is kept, one that doesn't exist is gone", async (t) => {
   mockGraph(t, (path) =>
     path.endsWith("/munich")

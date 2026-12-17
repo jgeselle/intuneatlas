@@ -31,7 +31,8 @@ export async function runScan(options: ScanOptions): Promise<void> {
     await writeFile(options.out, json, "utf8");
     console.error(
       `Wrote ${report.settingCount} settings (${report.conflictCount} conflicts, ${report.belowBaselineCount} differing from baseline) from ${report.policyCount} configuration policies, ` +
-        `${report.legacyPolicyCount} legacy device configuration profiles, ${report.compliancePolicies.length} compliance policies, and ` +
+        `${report.legacyPolicyCount} legacy device configuration profiles, ${Object.values(report.policies ?? {}).filter((p) => p.kind === "adminTemplate").length} Administrative Templates profiles, ` +
+        `${report.compliancePolicies.length} compliance policies, and ` +
         `${report.enrollmentConfigurations.length} enrollment configs to ${options.out}`,
     );
   } else {

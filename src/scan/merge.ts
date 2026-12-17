@@ -106,6 +106,7 @@ function mergeGroups(previous: GroupDirectory | undefined, current: GroupDirecto
 const PATHS: Record<PolicyKind, Array<{ path: string; beta?: boolean }>> = {
   catalog: [{ path: "configurationPolicies", beta: true }, { path: "deviceConfigurations" }],
   legacy: [{ path: "deviceConfigurations" }, { path: "configurationPolicies", beta: true }],
+  adminTemplate: [{ path: "groupPolicyConfigurations", beta: true }],
   compliance: [{ path: "deviceCompliancePolicies", beta: true }, { path: "compliancePolicies", beta: true }],
   enrollment: [{ path: "deviceEnrollmentConfigurations" }],
 };

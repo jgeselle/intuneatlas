@@ -6,6 +6,7 @@ import { groupIdsIn } from "./targets.js";
 import type { GroupDirectory } from "./types.js";
 import { normalizeState } from "./states.js";
 import type { BaselineRule } from "../baselines/types.js";
+import { fetchAdminTemplates } from "./adminTemplates.js";
 import { fetchCompliancePolicies } from "./compliancePolicies.js";
 import { inComplianceCatalog } from "./complianceCatalog.js";
 import { complianceDefinitions, isComplianceDefinition } from "./complianceSettings.js";
@@ -96,9 +97,10 @@ export async function buildReport(token: string, flow: string, tenant: string, b
       return none;
     });
   let otherProfiles = 0;
-  const [policies, legacyPolicies, compliance, enrollmentConfigurations, tenantName, notRead] = await Promise.all([
+  const [policies, legacyPolicies, adminTemplates, compliance, enrollmentConfigurations, tenantName, notRead] = await Promise.all([
     readable("catalog", fetchConfigurationPolicies(token), []),
     readable("legacy", fetchLegacyDeviceConfigurations(token, (count) => (otherProfiles = count)), []),
+    readable("adminTemplate", fetchAdminTemplates(token), []),
     readable("compliance", fetchCompliancePolicies(token), { policies: [], settings: [] }),
     readable("enrollment", fetchEnrollmentConfigurations(token), []),
     fetchTenantDisplayName(token),
@@ -106,18 +108,19 @@ export async function buildReport(token: string, flow: string, tenant: string, b
   ]);
   const notScanned: NotScanned = { ...notRead, ...(otherProfiles ? { otherProfiles } : {}) };
   const compliancePolicies = compliance.policies;
+  // Administrative Templates profiles are indexed with them too, under keys of their own (see adminTemplates.ts).
   // Legacy profiles fold into the same merge — a Settings Catalog policy and
   // a legacy Device Restrictions profile writing the same real setting need
   // to land in the same bucket to be conflict-checked against each other.
   // Group names and nesting, for the groups any of those policies name. Optional: without
   // a group permission (Group.ReadBasic.All is enough) this comes back unavailable and everything works on group ids alone.
-  const assigned = [...[...policies, ...legacyPolicies].flatMap((p) => p.assignments), ...[...compliancePolicies, ...enrollmentConfigurations].flatMap((p) => p.targets ?? [])];
+  const assigned = [...[...policies, ...legacyPolicies, ...adminTemplates].flatMap((p) => p.assignments), ...[...compliancePolicies, ...enrollmentConfigurations].flatMap((p) => p.targets ?? [])];
   const [groups, filters] = await Promise.all([fetchGroupDirectory(token, groupIdsIn(assigned)), fetchAssignmentFilters(token, assigned)]);
   // The filters those assignments use, so two policies a filter keeps apart aren't taken for a conflict.
   if (Object.keys(filters).length > 0) groups.filters = filters;
   // Compliance settings are indexed on their own — they can't collide with configuration settings,
   // and differing values among them aren't conflicts — then listed with the rest.
-  const settingIndex = [...buildSettingIndex([...policies, ...legacyPolicies], groups), ...buildSettingIndex(compliance.settings, groups, { conflicts: false })];
+  const settingIndex = [...buildSettingIndex([...policies, ...legacyPolicies, ...adminTemplates], groups), ...buildSettingIndex(compliance.settings, groups, { conflicts: false })];
   const known = new Set(settingIndex.flatMap((e) => Object.keys(e.schemas ?? {})));
   // The typed compliance policies' settings are known without asking; the compliance catalog's are looked up like any other.
   const unknown = baselineDefinitionIds.filter((id) => !known.has(id) && (!isComplianceDefinition(id) || inComplianceCatalog(id)));
@@ -128,6 +131,7 @@ export async function buildReport(token: string, flow: string, tenant: string, b
   const saw = (kind: PolicyKind, ids: string[]) => ids.forEach((id) => (seen[id] = { kind, seenAt: scannedAt }));
   saw("catalog", policies.map((p) => p.id));
   saw("legacy", legacyPolicies.map((p) => p.id));
+  saw("adminTemplate", adminTemplates.map((p) => p.id));
   saw("compliance", [...compliancePolicies, ...compliance.settings].map((p) => p.id));
   saw("enrollment", enrollmentConfigurations.map((p) => p.id));
 

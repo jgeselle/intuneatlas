@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addMonths as serverAddMonths } from "../../src/storage/reminders.js";
-import { initialsOf, isComplianceSetting, isCustomOmaSetting, platformLabel, refLabel, sinceLabel } from "../../web/src/lib/format.js";
+import { initialsOf, isAdminTemplateSetting, isComplianceSetting, isCustomOmaSetting, platformLabel, refLabel, sinceLabel } from "../../web/src/lib/format.js";
 import { addMonths, dueLabel, isDue, localToday, repeatLabel } from "../../web/src/lib/reminders.js";
 import { readRoute, routeSearch } from "../../web/src/lib/route.js";
 import { matchOption, rangeLabel } from "../../web/src/lib/schema.js";
@@ -40,6 +40,9 @@ test("compliance and custom OMA-URI settings are told apart by their ids", () =>
   assert.equal(isCustomOmaSetting({ key: "omauri:./Device/Vendor/MSFT/X" }), true);
   assert.equal(isCustomOmaSetting({ key: "device_vendor_msft_x" }), false);
   assert.equal(isCustomOmaSetting(undefined), false);
+  assert.equal(isAdminTemplateSetting({ key: "admx:7e0840a0::windows10" }), true);
+  assert.equal(isAdminTemplateSetting({ key: "device_vendor_msft_x::windows10" }), false);
+  assert.equal(isAdminTemplateSetting(undefined), false);
 });
 
 test("addMonths follows the server's rule, the end of a month included", () => {

@@ -17,7 +17,7 @@ import { graphAnswered } from "../graphError.js";
  * per-assignment "Scoped permissions" Intune is moving to, apply on
  * Intune's side; nothing about them is reimplemented here.
  */
-export type PolicyKind = "catalog" | "legacy" | "compliance" | "enrollment";
+export type PolicyKind = "catalog" | "legacy" | "adminTemplate" | "compliance" | "enrollment";
 /** Each policy the viewer can see, by id, with which kind it is — the counts on the overview are per kind. */
 export type VisiblePolicies = ReadonlyMap<string, PolicyKind>;
 
@@ -34,6 +34,7 @@ export async function fetchVisiblePolicies(token: string): Promise<Map<string, P
     ids("catalog", "/deviceManagement/configurationPolicies?$select=id", GRAPH_BETA_BASE),
     ids("compliance", "/deviceManagement/compliancePolicies?$select=id", GRAPH_BETA_BASE),
     ids("legacy", "/deviceManagement/deviceConfigurations?$select=id"),
+    ids("adminTemplate", "/deviceManagement/groupPolicyConfigurations?$select=id", GRAPH_BETA_BASE),
     ids("compliance", "/deviceManagement/deviceCompliancePolicies?$select=id", GRAPH_BETA_BASE),
     ids("enrollment", "/deviceManagement/deviceEnrollmentConfigurations?$select=id"),
     // The tenant-wide compliance settings aren't a policy, but the scan shows them as one; whoever may read them sees it.

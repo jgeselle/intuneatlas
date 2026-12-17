@@ -9,7 +9,8 @@ import { graphGetAll } from "../graph.js";
  *   Catalog (November 2021) and Endpoint Security policies made back
  *   then. Their settings are keyed by template property names, which
  *   don't map onto Settings Catalog settings.
- * - `administrativeTemplates`: Administrative Templates (ADMX) profiles.
+ * - `administrativeTemplates`: Administrative Templates (ADMX) profiles —
+ *   only in scans stored before they were read (see adminTemplates.ts).
  * - `otherProfiles`: device configuration profiles of a type the scan
  *   doesn't read — any but Device restrictions (five of its switches) and
  *   Custom (OMA-URI).
@@ -28,12 +29,6 @@ export async function countNotScanned(token: string): Promise<NotScanned> {
       (items) => items.length,
       () => undefined,
     );
-  const [intents, administrativeTemplates] = await Promise.all([
-    count("/deviceManagement/intents?$select=id"),
-    count("/deviceManagement/groupPolicyConfigurations?$select=id"),
-  ]);
-  return {
-    ...(intents ? { intents } : {}),
-    ...(administrativeTemplates ? { administrativeTemplates } : {}),
-  };
+  const intents = await count("/deviceManagement/intents?$select=id");
+  return intents ? { intents } : {};
 }

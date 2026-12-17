@@ -21,6 +21,7 @@ interface SyncControlProps {
 const KIND_LABELS: Record<string, string> = {
   catalog: "Settings Catalog policies",
   legacy: "device configuration profiles",
+  adminTemplate: "Administrative Templates profiles",
   compliance: "compliance policies",
   enrollment: "enrollment configurations",
 };

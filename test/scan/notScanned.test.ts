@@ -9,14 +9,18 @@ afterEach(() => {
 });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-test("countNotScanned: intents and Administrative Templates profiles, counted — one the scanner can't read is left out, not taken as none", async () => {
+test("countNotScanned: intents, counted — Administrative Templates profiles are read now, so not among them", async () => {
   global.fetch = (async (url: string | URL) => {
     const u = String(url);
     if (u.includes("/deviceManagement/intents")) return json({ value: [{ id: "i1" }, { id: "i2" }] });
-    if (u.includes("/deviceManagement/groupPolicyConfigurations")) return json({ error: { code: "Forbidden", message: "no" } }, 403);
     throw new Error(`unexpected fetch: ${u}`);
   }) as typeof fetch;
   assert.deepEqual(await countNotScanned("token"), { intents: 2 });
+});
+
+test("countNotScanned: a count the scanner can't read is left out, not taken as none", async () => {
+  global.fetch = (async () => json({ error: { code: "Forbidden", message: "no" } }, 403)) as typeof fetch;
+  assert.deepEqual(await countNotScanned("token"), {});
 });
 
 test("fetchLegacyDeviceConfigurations: says how many profiles are of a type it doesn't read", async () => {

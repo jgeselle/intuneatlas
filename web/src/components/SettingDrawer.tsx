@@ -5,7 +5,7 @@ import { DrawerShell } from "./DrawerShell.js";
 import { RemindersSection, type ReminderInput } from "./Reminders.js";
 import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, HistoryList, BaselineReleaseList, DefinitionChangeList, ValueDisplay, Empty } from "./bits.js";
 import { STATE_STYLE } from "../lib/styles.js";
-import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting } from "../lib/format.js";
+import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting } from "../lib/format.js";
 import { rangeLabel } from "../lib/schema.js";
 import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
@@ -506,7 +506,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
   const checks = entry.checks ?? [];
   const schemas = entry.schemas;
   const canNote = allows(viewer, "note");
-  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry);
+  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry) && !isAdminTemplateSetting(entry);
   const canRevert = (change: Change) => allows(viewer, "revertChange", change.stagedBy);
 
   const setDraft = (n: number, value: SettingValueNode | null) => setDrafts((d) => d.map((v, i) => (i === n ? value : v)));
@@ -546,7 +546,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
           <Chip className="bg-stone-100 text-stone-600 ring-stone-200">{platformLabel(entry.platform)}</Chip>
         </>
       }
-      detail={entry.cspPath ? <RefPath value={entry.cspPath} label={isComplianceSetting(entry) && !entry.definitionId?.startsWith("compliance.catalog.") ? "Graph property" : refLabel(entry.platform)} /> : null}
+      detail={entry.cspPath ? <RefPath value={entry.cspPath} label={isAdminTemplateSetting(entry) ? "Group Policy path" : isComplianceSetting(entry) && !entry.definitionId?.startsWith("compliance.catalog.") ? "Graph property" : refLabel(entry.platform)} /> : null}
     >
       <section>
         <h3 className={SECTION_HEADING}>
