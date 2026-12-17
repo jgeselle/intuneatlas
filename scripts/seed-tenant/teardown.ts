@@ -50,6 +50,11 @@ export async function teardown(client: SeedClient): Promise<void> {
   const complianceCount = compliancePolicies.length + catalogCompliancePolicies.length;
   console.log(`teardown: deleted ${complianceCount} compliance ${complianceCount === 1 ? "policy" : "policies"}.`);
 
+  // After the policies that were assigned through them.
+  const filters = (await client.getAll<NamedObject>("/deviceManagement/assignmentFilters?$select=id,displayName", GRAPH_BETA_BASE)).filter(isTagged);
+  for (const filter of filters) await client.del(`/deviceManagement/assignmentFilters/${filter.id}`, GRAPH_BETA_BASE);
+  console.log(`teardown: deleted ${filters.length} assignment ${filters.length === 1 ? "filter" : "filters"}.`);
+
   // After the policies: a scope tag still on a policy can't be deleted.
   const scopeTags = (await client.getAll<NamedObject>("/deviceManagement/roleScopeTags?$select=id,displayName", GRAPH_BETA_BASE)).filter(isTagged);
   for (const tag of scopeTags) await client.del(`/deviceManagement/roleScopeTags/${tag.id}`, GRAPH_BETA_BASE);

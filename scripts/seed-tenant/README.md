@@ -59,6 +59,10 @@ same way as the first).
 
 ### Scenarios
 
+- `filters` — three pairs of policies for one group, each pair setting one
+  setting differently and told apart only by assignment filters: Dell
+  against HP and one filter included against the same filter excluded (no
+  conflict), Dell against corporate-owned (a conflict).
 - `conflict [keyword]` — two policies, same setting, different values,
   assigned to the same group. Default keyword: `Camera`.
 - `groupSetting [keyword]` — a policy built from a real group/nested

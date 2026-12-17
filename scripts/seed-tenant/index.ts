@@ -8,6 +8,7 @@ import { createSeedClient } from "./client.js";
 import { seedBelowBaseline } from "./scenarios/belowBaseline.js";
 import { seedCompliance } from "./scenarios/compliance.js";
 import { seedConflict } from "./scenarios/conflict.js";
+import { seedFilters } from "./scenarios/filters.js";
 import { seedDependentChoice } from "./scenarios/dependentChoice.js";
 import { seedGroupSetting } from "./scenarios/groupSetting.js";
 import { seedLegacyConflict } from "./scenarios/legacyConflict.js";
@@ -23,6 +24,7 @@ const [scenario, arg] = positional;
 
 const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedClient>>) => Promise<void>> = {
   conflict: (client) => seedConflict(client, arg),
+  filters: (client) => seedFilters(client),
   groupSetting: (client) => seedGroupSetting(client, arg),
   belowBaseline: (client) => seedBelowBaseline(client, arg),
   volume: (client) => seedVolume(client, arg ? Number(arg) : undefined),

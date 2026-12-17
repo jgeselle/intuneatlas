@@ -59,15 +59,35 @@ export async function createConfigurationPolicy(client: SeedClient, options: Pol
   return { id: created?.id ?? "dry-run-policy-id", name };
 }
 
-export type AssignmentTarget =
-  | { kind: "group"; groupId: string }
-  | { kind: "allDevices" }
-  | { kind: "allLicensedUsers" };
+/** An assignment filter on a target: only the devices its rule matches ("include"), or only the others ("exclude"). */
+interface WithFilter {
+  filter?: { id: string; mode: "include" | "exclude" };
+}
+
+export type AssignmentTarget = ({ kind: "group"; groupId: string } | { kind: "allDevices" } | { kind: "allLicensedUsers" }) & WithFilter;
 
 function toGraphTarget(target: AssignmentTarget) {
+  const filter = target.filter ? { deviceAndAppManagementAssignmentFilterId: target.filter.id, deviceAndAppManagementAssignmentFilterType: target.filter.mode } : {};
   return target.kind === "group"
-    ? { "@odata.type": "#microsoft.graph.groupAssignmentTarget", groupId: target.groupId }
-    : { "@odata.type": `#microsoft.graph.${target.kind}AssignmentTarget` };
+    ? { "@odata.type": "#microsoft.graph.groupAssignmentTarget", groupId: target.groupId, ...filter }
+    : { "@odata.type": `#microsoft.graph.${target.kind}AssignmentTarget`, ...filter };
+}
+
+export interface CreatedFilter {
+  id: string;
+  displayName: string;
+}
+
+/** A Windows assignment filter for managed devices, with the given rule. */
+export async function createAssignmentFilter(client: SeedClient, label: string, rule: string): Promise<CreatedFilter> {
+  const displayName = taggedName(label);
+  const created = await client.post<{ id: string }>(
+    "/deviceManagement/assignmentFilters",
+    { displayName, description: "", platform: "windows10AndLater", assignmentFilterManagementType: "devices", rule, roleScopeTags: ["0"] },
+    GRAPH_BETA_BASE,
+  );
+  // Each placeholder is its own id, so a dry run still shows which filter goes where.
+  return { id: created?.id ?? `dry-run-filter-id (${label})`, displayName };
 }
 
 export async function assignPolicy(client: SeedClient, policyId: string, targets: AssignmentTarget[]): Promise<void> {
