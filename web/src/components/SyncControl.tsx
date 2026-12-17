@@ -112,7 +112,7 @@ function NotReadCard({ tenant, unreadable = [], notScanned = {} }: { tenant: str
 }
 
 function SyncControl({ syncing, syncedAgo, onSync, compact = false, statusVisible = true, canSync = true, unreadable = [], notScanned = {}, beside }: SyncControlProps) {
-  const dot = syncing ? "animate-pulse bg-teal-300" : syncedAgo >= 60 ? "bg-amber-400" : "bg-teal-400";
+  const dot = syncing ? "animate-pulse bg-fresh" : syncedAgo >= 60 ? "bg-amber-400" : "bg-fresh";
   const disabled = syncing || !canSync;
   const deniedTitle = "Sign in to scan the tenant.";
   const notRead = notReadList(unreadable, notScanned);

@@ -648,7 +648,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
         onMouseEnter={onRailMouseEnter}
         onMouseLeave={onRailMouseLeave}
         className={
-          "keep-brand flex shrink-0 flex-col bg-teal-900 transition-[width] duration-150 ease-out " +
+          "rail-palette flex shrink-0 flex-col border-stone-200 bg-teal-900 transition-[width] duration-150 ease-out lg:border-r " +
           (railCollapsed
             // The collapse is a wide-screen thing only — on a phone this is the top bar, which must not clip the menus hanging from it.
             ? "lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:overflow-hidden " +

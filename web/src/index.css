@@ -19,6 +19,8 @@
 
   /* Brand green — a deep forest green, remapped onto Tailwind's `teal`
      scale so every existing `teal-*` class picks it up. */
+  /* The one green left in the sidebar: the dot that says the scan is fresh. */
+  --color-fresh: oklch(0.62 0.12 158);
   --color-teal-50: oklch(0.975 0.015 158);
   --color-teal-100: oklch(0.94 0.035 158);
   --color-teal-200: oklch(0.88 0.06 158);
@@ -100,8 +102,7 @@
    its colour from these variables, so the scale is turned around (50 is
    the darkest background, 900 the lightest text) and nearly every page
    follows without a class of its own. The greens are turned around too,
-   for tints and links in the content; the sidebar was always dark and
-   keeps its own greens (`.keep-brand` below). Accents keep their hue. */
+   for tints and links in the content. Accents keep their hue. */
 [data-theme="dark"] {
   color-scheme: dark;
 
@@ -152,20 +153,31 @@
   --color-purple-700: oklch(0.8 0.1 305);
 }
 
-/* The sidebar is dark green in both modes: inside it the greens are the
-   light-mode ones, whatever the theme. */
-[data-theme="dark"] .keep-brand {
-  --color-teal-50: oklch(0.975 0.015 158);
-  --color-teal-100: oklch(0.94 0.035 158);
-  --color-teal-200: oklch(0.88 0.06 158);
-  --color-teal-300: oklch(0.8 0.085 158);
-  --color-teal-400: oklch(0.69 0.1 158);
-  --color-teal-500: oklch(0.58 0.105 158);
-  --color-teal-600: oklch(0.49 0.095 158);
-  --color-teal-700: oklch(0.41 0.08 158);
-  --color-teal-800: oklch(0.33 0.065 158);
-  --color-teal-900: oklch(0.26 0.05 158);
-  --color-teal-950: oklch(0.19 0.04 158);
+/* The sidebar is neutral: the same background as the page, in both
+   modes, set off by a line. It was built on
+   a dark green, so everything in it is written against the green scale
+   (dark numbers for surfaces, light ones for text); inside it that scale
+   is pointed at the greys, turned around, and white text at the darkest
+   of them. The greys already swap with the theme, so this needs no
+   dark-mode half. */
+.rail-palette {
+  --color-teal-950: var(--color-stone-200);
+  --color-teal-900: var(--color-stone-50);
+  --color-teal-800: var(--color-stone-200);
+  --color-teal-700: var(--color-stone-300);
+  --color-teal-600: var(--color-stone-400);
+  --color-teal-500: var(--color-stone-400);
+  --color-teal-400: var(--color-stone-500);
+  --color-teal-300: var(--color-stone-500);
+  --color-teal-200: var(--color-stone-600);
+  --color-teal-100: var(--color-stone-700);
+  --color-teal-50: var(--color-stone-900);
+  --color-white: var(--color-stone-950);
+  /* Amber notes were written for a dark ground. */
+  --color-amber-300: oklch(0.55 0.13 70);
+}
+[data-theme="dark"] .rail-palette {
+  --color-amber-300: oklch(0.82 0.13 85);
 }
 
 @layer base {
