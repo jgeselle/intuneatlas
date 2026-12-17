@@ -1,3 +1,4 @@
+import { filterNote } from "../scan/filters.js";
 import type { ScanReport } from "../scan/report.js";
 import { groupIdsIn } from "../scan/targets.js";
 import type { AssignmentTarget, GroupDirectory, SettingIndexEntry, SettingIndexState } from "../scan/types.js";
@@ -45,7 +46,7 @@ function assignedTo(targets: AssignmentTarget[] | undefined, groups: GroupDirect
   const to = targets.flatMap((target) => {
     if (target.kind === "group" && target.excluded) return [];
     const who = target.kind === "allDevices" ? "All devices" : target.kind === "allLicensedUsers" ? "All users" : nameOf(target.groupId);
-    return [target.filtered ? `${who} (filtered)` : who];
+    return [who + filterNote(target, groups?.filters)];
   });
   const except = targets.flatMap((target) => (target.kind === "group" && target.excluded ? [nameOf(target.groupId)] : []));
   if (to.length === 0) return "not assigned";

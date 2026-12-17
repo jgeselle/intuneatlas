@@ -1,3 +1,4 @@
+import { filterNote } from "../../../src/scan/filters.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { WarningCircle, CheckCircle, MinusCircle } from "@phosphor-icons/react";
 import { DrawerShell } from "./DrawerShell.js";
@@ -333,7 +334,7 @@ function withLastSeen(label: string, seenAt: string | undefined, scannedAt: stri
 
 function targetsLabel(source: SettingIndexSource, groups: GroupDirectory | undefined): string {
   if (!source.targets) return source.deployed ? "Assigned" : "Not assigned";
-  const name = (t: NonNullable<SettingIndexSource["targets"]>[number]) => (t.kind === "allDevices" ? "All devices" : t.kind === "allLicensedUsers" ? "All users" : (groups?.names?.[t.groupId] ?? t.groupId)) + (t.filtered ? " (filtered)" : "");
+  const name = (t: NonNullable<SettingIndexSource["targets"]>[number]) => (t.kind === "allDevices" ? "All devices" : t.kind === "allLicensedUsers" ? "All users" : (groups?.names?.[t.groupId] ?? t.groupId)) + filterNote(t, groups?.filters);
   const included = source.targets.filter((t) => t.kind !== "group" || !t.excluded).map(name);
   const excluded = source.targets.filter((t) => t.kind === "group" && t.excluded).map(name);
   if (included.length === 0) return "Not assigned";
