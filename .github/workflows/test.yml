@@ -9,12 +9,20 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # And before a nightly is built (nightly.yml), on the commit it builds.
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ""
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -53,6 +61,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Build the image
         run: docker build -t intuneatlas:ci .
@@ -76,6 +86,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       # The "Deploy to Azure" button reads azuredeploy.json; main.bicep is its
       # source. Compared without the compiler's own stamp (its version and a

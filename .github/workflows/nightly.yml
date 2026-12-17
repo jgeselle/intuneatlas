@@ -1,0 +1,109 @@
+name: Nightly
+
+# What is on `main`, built once a day and published as a prerelease named
+# "nightly" — next to the stable releases, never instead of them: GitHub's
+# "latest" skips prereleases, so the installers keep taking the stable one
+# unless asked for the nightly (INTUNEATLAS_CHANNEL=nightly).
+#
+# There is one nightly at a time: each run replaces the release and moves the
+# `nightly` tag. A night without new commits builds nothing. The tests run
+# first, so a nightly is never a build they failed on.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'jgeselle/intuneatlas'
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+      version: ${{ steps.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          # Tags too: the nightly's version depends on whether the current one is released.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+
+      - id: decide
+        run: |
+          sha="$(git rev-parse HEAD)"
+          last="$(git rev-parse --quiet --verify 'refs/tags/nightly^{commit}' || true)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$(node scripts/version.mjs nightly)" >> "$GITHUB_OUTPUT"
+          if [ "$sha" = "$last" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing new on main since the last nightly ($sha)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+
+  build:
+    needs: [check, test]
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      ref: ${{ needs.check.outputs.sha }}
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ needs.check.outputs.sha }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          # The whole history and its tags: the notes are the commits since the last release.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloads
+          merge-multiple: true
+
+      - name: Replace the nightly release
+        run: |
+          {
+            echo "Built from [\`${SHA:0:7}\`](https://github.com/$GH_REPO/commit/$SHA) on main. Reports its version as \`$VERSION\`."
+            echo
+            echo "This is a prerelease: it has what is not in a stable release yet, and has had less testing."
+            echo
+            node scripts/version.mjs notes
+          } > notes.md
+          # One nightly at a time: the old release goes, and its tag with it.
+          gh release delete nightly --cleanup-tag --yes 2>/dev/null || true
+          sleep 5
+          gh release create nightly --prerelease --latest=false --target "$SHA" \
+            --title "Nightly ($VERSION)" --notes-file notes.md \
+            downloads/intuneatlas-windows.zip downloads/intuneatlas-linux.tar.gz

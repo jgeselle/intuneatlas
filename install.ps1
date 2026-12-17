@@ -18,8 +18,17 @@ $zipPath = "$env:TEMP\intuneatlas-windows.zip"
 # allows only 60 unauthenticated requests an hour per IP address, which a
 # whole office behind one address runs out of — and then the install
 # fails before downloading anything. This link has no such limit.
-Write-Host "Downloading the latest release..."
-Invoke-WebRequest -Uri "https://github.com/$repo/releases/latest/download/intuneatlas-windows.zip" -OutFile $zipPath
+#
+# $env:INTUNEATLAS_CHANNEL = "nightly" before running this takes the nightly
+# build instead: what is on main, ahead of the stable release and less tested.
+if ($env:INTUNEATLAS_CHANNEL -eq "nightly") {
+    Write-Host "Downloading the nightly build..."
+    $source = "https://github.com/$repo/releases/download/nightly/intuneatlas-windows.zip"
+} else {
+    Write-Host "Downloading the latest release..."
+    $source = "https://github.com/$repo/releases/latest/download/intuneatlas-windows.zip"
+}
+Invoke-WebRequest -Uri $source -OutFile $zipPath
 
 if (Test-Path $installDir) {
     Write-Host "Removing previous install..."

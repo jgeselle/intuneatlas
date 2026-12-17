@@ -9,7 +9,15 @@ set -euo pipefail
 # GitHub's own "latest release" download link, not its API: the API
 # allows only 60 unauthenticated requests an hour per IP address, which a
 # whole office behind one address runs out of. This link has no such limit.
-ASSET_URL="https://github.com/jgeselle/intuneatlas/releases/latest/download/intuneatlas-linux.tar.gz"
+# INTUNEATLAS_CHANNEL=nightly takes the nightly build instead: what is on main,
+# ahead of the stable release and less tested.
+if [ "${INTUNEATLAS_CHANNEL:-}" = "nightly" ]; then
+  WHAT="the nightly build"
+  ASSET_URL="https://github.com/jgeselle/intuneatlas/releases/download/nightly/intuneatlas-linux.tar.gz"
+else
+  WHAT="the latest release"
+  ASSET_URL="https://github.com/jgeselle/intuneatlas/releases/latest/download/intuneatlas-linux.tar.gz"
+fi
 INSTALL_DIR="$HOME/.local/share/intuneatlas"
 BIN_DIR="$HOME/.local/bin"
 
@@ -18,7 +26,7 @@ if ! command -v tar >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Downloading the latest release..."
+echo "Downloading $WHAT..."
 # Downloaded in full before the previous install is touched, so a failed
 # download leaves what was there working.
 ARCHIVE="$(mktemp)"
