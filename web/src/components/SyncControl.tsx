@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowsClockwise, Info, X } from "@phosphor-icons/react";
 import { sinceLabel } from "../lib/format.js";
 
@@ -58,14 +58,32 @@ function dismissedNotRead(): string {
  * be put away with its ×. Put away, it stays away — across reloads, in this
  * browser — until a scan leaves something different unread. The Missing
  * count on the Settings page keeps saying how many policies weren't read.
+ *
+ * Put away, it folds shut before it is taken out — its height and the
+ * space under it go together, so what is below slides up instead of
+ * jumping. That is why the space under the card belongs to the card.
  */
+const DISMISS_MS = 200;
+
 function NotReadCard({ tenant, unreadable = [], notScanned = {} }: { tenant: string; unreadable?: string[]; notScanned?: SyncControlProps["notScanned"] }) {
   const list = notReadList(unreadable, notScanned);
   const mark = tenant + "\n" + list;
   const [dismissed, setDismissed] = useState(dismissedNotRead);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (!closing) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => {
+      setDismissed(mark);
+      setClosing(false);
+    }, reduced ? 0 : DISMISS_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing, mark]);
   if (!list || dismissed === mark) return null;
   return (
-    <div role="note" className="relative rounded-md bg-teal-950/40 px-2.5 py-2 text-xs ring-1 ring-inset ring-teal-800">
+    <div className={"grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none " + (closing ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+    <div className="min-h-0 overflow-hidden">
+    <div role="note" className="relative mb-3 rounded-md bg-teal-950/40 px-2.5 py-2 text-xs ring-1 ring-inset ring-teal-800">
       <div className="flex items-center gap-1.5 pr-5 font-medium text-amber-300">
         <Info weight="bold" className="h-3.5 w-3.5 shrink-0" />
         Not read
@@ -81,12 +99,14 @@ function NotReadCard({ tenant, unreadable = [], notScanned = {} }: { tenant: str
           } catch {
             // Without storage it is put away until the page is loaded again.
           }
-          setDismissed(mark);
+          setClosing(true);
         }}
         className="absolute right-1 top-1 rounded p-1 text-teal-300 hover:bg-teal-800 hover:text-teal-50 focus:outline-none focus-visible:ring-1 focus-visible:ring-teal-300"
       >
         <X weight="bold" className="h-3 w-3" />
       </button>
+    </div>
+    </div>
     </div>
   );
 }

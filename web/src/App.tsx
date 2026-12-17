@@ -763,7 +763,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
 
         {/* wide layouts: what the scan left unread, then sync and identity, settle at the foot of the rail */}
         <div className="mt-auto hidden lg:block">
-        <div className={"px-3 pb-3 empty:hidden " + (railCollapsed && !syncFullShown ? "hidden" : "")}>
+        <div className={"px-3 empty:hidden " + (railCollapsed && !syncFullShown ? "hidden" : "")}>
           <NotReadCard tenant={report.tenant} unreadable={report.unreadable} notScanned={report.notScanned} />
         </div>
         <div className="border-t border-teal-800 px-3 py-3">

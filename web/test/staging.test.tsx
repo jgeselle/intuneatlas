@@ -1,5 +1,6 @@
 import { button, buttons, card, choose, click, closeBrowser, mount, settle, textOf, type, visit } from "./dom.js";
 import assert from "node:assert/strict";
+import { act } from "react";
 import { after, test } from "node:test";
 import App from "../src/App.js";
 import { SettingDrawer, type StageInput } from "../src/components/SettingDrawer.js";
@@ -584,6 +585,11 @@ test("in the app: what the scan didn't read is a card that can be put away, and 
   const cardOf = (within: Element) => within.querySelector<HTMLElement>('[role="note"]');
   assert.equal(textOf(cardOf(first.container)!), "Not read6 Administrative Templates profiles and 21 device configuration profiles of other types");
   await click(button(cardOf(first.container)!, "Dismiss"));
+  // It folds shut first, and is taken out once that is done.
+  assert.ok(cardOf(first.container), "still there while it closes");
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 260));
+  });
   assert.equal(cardOf(first.container), null);
   await first.unmount();
 
