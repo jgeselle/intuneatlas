@@ -1,0 +1,32 @@
+name: Audit
+
+# Known vulnerabilities in what the app ships with, checked once a day: an
+# advisory is published against a version already in use, so no push of
+# ours would ever run into it. A failed run is the notice.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+
+      # What the binary and the container image contain; not the tools that build and test them.
+      - name: The app's dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      # The web UI is bundled from all of its dependencies.
+      - name: The web UI's dependencies
+        if: always()
+        working-directory: web
+        run: npm audit --audit-level=high
