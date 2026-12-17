@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { GRAPH_BETA_BASE, type SeedClient } from "../../scripts/seed-tenant/client.js";
 import { seedScoped, type SeededScoped } from "../../scripts/seed-tenant/scenarios/scoped.js";
+import { createConfigurationPolicy } from "../../scripts/seed-tenant/objects.js";
+import { pushNewPolicy, pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
 import { buildReport, type ScanReport } from "../../src/scan/report.js";
 import { mergeWithPrevious } from "../../src/scan/merge.js";
 import { fetchVisiblePolicies, restrictToPolicies, type PolicyKind } from "../../src/scan/visibility.js";
@@ -16,6 +18,9 @@ let full: ScanReport;
 let token: string;
 let visible: Map<string, PolicyKind>;
 const seeded: SeededScoped = { groupIds: [], policies: {}, profiles: {} };
+/** A Berlin policy assigned to no one, for the push test, and anything a push created that it shouldn't have. */
+let unassigned: string | undefined;
+const createdByPush: string[] = [];
 
 const berlin = () => [seeded.policies.berlin!, seeded.profiles.berlin!];
 const munich = () => [seeded.policies.munich!, seeded.policies.munichOnly!, seeded.profiles.munich!];
@@ -51,7 +56,7 @@ before(async () => {
 after(async () => {
   if (!client) return;
   // In the order Intune allows: the role assignment and the policies hold the scope tag, the role assignment holds a group.
-  const policies = Object.values(seeded.policies).filter((id): id is string => Boolean(id));
+  const policies = [...Object.values(seeded.policies), unassigned, ...createdByPush].filter((id): id is string => Boolean(id));
   const profiles = [seeded.profiles.berlin, seeded.profiles.munich].filter((id): id is string => Boolean(id));
   await remove(client, [
     ...(seeded.roleAssignmentId ? [{ path: `/deviceManagement/roleAssignments/${seeded.roleAssignmentId}`, base: GRAPH_BETA_BASE }] : []),
@@ -109,4 +114,35 @@ test("live scoped: a scan of their own reads only Berlin, and stored over the wh
   for (const id of berlin()) assert.equal(stored.policies?.[id]?.seenAt, own.scannedAt);
   // And the conflict the scoped scan couldn't see is still one.
   assert.equal(stored.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)!.conflict, true);
+});
+
+test("live scoped push: with their own sign-in they change a Berlin policy; a Munich one, and a new policy without their tag, Intune refuses — said in plain words", async () => {
+  const camera = full.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)!;
+  const valueIn = (report: ScanReport, policyId: string) => report.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)?.sources.find((s) => s.policyId === policyId);
+  const berlinNow = valueIn(full, seeded.policies.berlin!)!;
+  const munichNow = valueIn(full, seeded.policies.munich!)!;
+  const change = { definitionId: seeded.cameraDefinitionId!, schemas: camera.schemas };
+
+  // A Berlin policy assigned to no one: Intune also checks the groups a policy is assigned to against the
+  // role's scope groups, and refuses the assigned one whatever is sent ("Scope Group violation", confirmed live).
+  const berlinPolicy = await client.get<{ settings: Array<{ settingInstance: Record<string, unknown> }> }>(`/deviceManagement/configurationPolicies/${seeded.policies.berlin}?$expand=settings`, GRAPH_BETA_BASE);
+  unassigned = (await createConfigurationPolicy(client, { name: "scoped Berlin unassigned", platforms: "windows10", settings: [berlinPolicy.settings[0]!.settingInstance], roleScopeTagIds: [seeded.tagId!] })).id;
+  await scanUntil((r) => (valueIn(r, unassigned!) ? undefined : "the unassigned Berlin policy isn't in the scan yet"));
+
+  // The product's push, with a signed-in person's token.
+  await pushToExistingPolicy(token, { ...change, policyId: unassigned, node: munichNow.structured!, from: berlinNow.value });
+  const after = await scanUntil((r) => (valueIn(r, unassigned!)?.value === munichNow.value ? undefined : "the Berlin policy still has its old value"));
+  assert.equal(valueIn(after, unassigned)!.value, munichNow.value);
+
+  // Not theirs: refused, as a reason a person can read, and nothing is written.
+  const refused = (says: RegExp) => (err: unknown) => err instanceof PushRefused && says.test(err.message);
+  await assert.rejects(pushToExistingPolicy(token, { ...change, policyId: seeded.policies.munich!, node: berlinNow.structured!, from: munichNow.value }), refused(/isn't within the scope tags your Intune role covers/));
+  await assert.rejects(pushToExistingPolicy(token, { ...change, policyId: seeded.policies.berlin!, node: munichNow.structured!, from: berlinNow.value }), refused(/outside the groups your Intune role covers/));
+  await assert.rejects(
+    pushNewPolicy(token, { name: "[intuneatlas-test] scoped push new", platform: "windows10", settings: [{ definitionId: seeded.cameraDefinitionId!, node: munichNow.structured!, schemas: camera.schemas }] }).then(({ policyId }) => createdByPush.push(policyId)),
+    refused(/carries none of them/),
+  );
+  const settled = await scanUntil((r) => (valueIn(r, seeded.policies.munich!) && valueIn(r, seeded.policies.berlin!) ? undefined : "the policies aren't in the scan"));
+  assert.equal(valueIn(settled, seeded.policies.munich!)!.value, munichNow.value, "Munich's policy is as it was");
+  assert.equal(valueIn(settled, seeded.policies.berlin!)!.value, berlinNow.value, "and so is the assigned Berlin one");
 });
