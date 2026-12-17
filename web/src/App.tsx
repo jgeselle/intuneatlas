@@ -748,6 +748,8 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
               >
                 <Icon weight="bold" className="h-4 w-4 shrink-0" />
                 <span className={"whitespace-nowrap transition-opacity duration-150 " + railDim()}>{n.label}</span>
+                {/* Overview counts nothing: no box at all, rather than an empty one. */}
+                {n.count !== undefined && (
                 <span
                   className={
                     "ml-auto rounded px-1.5 py-0.5 text-xs tabular-nums transition-opacity duration-150 " +
@@ -758,6 +760,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
                 >
                   {n.count}
                 </span>
+                )}
               </button>
             );
           })}
