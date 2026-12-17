@@ -9,7 +9,7 @@ import type { SettingSchema, SettingValueNode } from "../scan/types.js";
 import { fetchComplianceScripts, fetchNotificationTemplates } from "../scan/compliancePolicies.js";
 import { COMPLIANCE_ENUMS, COMPLIANCE_TYPES } from "../scan/complianceSchema.generated.js";
 import { actionsToWrite, readActions, writeActions } from "./actions.js";
-import { graphWrite } from "./graphWrite.js";
+import { graphWrite, refuseIfOutsideRole } from "./graphWrite.js";
 import { pushLegacySetting } from "./legacy.js";
 import { scriptToWrite } from "./script.js";
 import { fetchTemplateSlots, slotsOfInstance, withTemplateReferences, type TemplateSlot } from "./templates.js";
@@ -111,6 +111,7 @@ function refuseIfDrifted(name: string, current: string | undefined, from: string
 }
 
 const notFound = (what: string) => (error: unknown) => {
+  refuseIfOutsideRole(error);
   if (graphAnswered(error, 400, 404)) throw new PushRefused(what);
   throw error;
 };
@@ -142,6 +143,7 @@ interface GraphCatalogPolicy {
 async function pushCatalogSetting(token: string, collection: Collection, change: ExistingPolicyPush): Promise<void> {
   const path = `/deviceManagement/${collection}/${change.policyId}`;
   const policy = await graphGet<GraphCatalogPolicy>(token, path, GRAPH_BETA_BASE).catch(async (error: unknown) => {
+    refuseIfOutsideRole(error);
     if (!graphAnswered(error, 400, 404)) throw error;
     // Not a Settings Catalog policy by that id: a legacy profile sets the same settings under its own.
     if (collection === "configurationPolicies" && (await pushLegacySetting(token, change))) return undefined;
