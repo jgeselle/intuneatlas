@@ -84,7 +84,7 @@ interface Asked {
 }
 
 /** The panel, with nothing answering its history request, and a record of what it asked for. */
-async function open(options: { viewer?: Session | null; changes?: Change[]; entry?: SettingIndexEntry } = {}) {
+async function open(options: { viewer?: Session | null; changes?: Change[]; entry?: SettingIndexEntry; groups?: Report["groups"] } = {}) {
   globalThis.fetch = (async () => new Response(JSON.stringify({ events: [] }), { headers: { "Content-Type": "application/json" } })) as typeof fetch;
   const asked: Asked = { staged: [], stagedNew: [], reverted: [] };
   const nothing = () => {};
@@ -99,6 +99,7 @@ async function open(options: { viewer?: Session | null; changes?: Change[]; entr
       onDeleteNote={nothing}
       onClose={nothing}
       changes={options.changes ?? []}
+      groups={options.groups}
       onStage={(from, input) => asked.staged.push({ policyId: from.policyId, input })}
       onStageNew={(input) => asked.stagedNew.push(input)}
       onRevert={(change) => asked.reverted.push(change)}
@@ -332,6 +333,23 @@ test("nobody signed in reads the values and is offered no way to change them", a
   assert.equal(levelField(workstations), null);
   assert.match(textOf(workstations), /Level/);
   for (const name of ["Stage change", "Remove from this policy", "Use this value", "Stage to new policy"]) assert.equal(buttons(container, name).length, 0, name);
+  await unmount();
+});
+
+test("a policy assigned through a filter names the filter and shows its rule; one without a filter shows neither", async () => {
+  const filtered: SettingIndexEntry = {
+    ...entry,
+    sources: [
+      { ...source("p1", "Workstations"), targets: [{ kind: "group", groupId: "g1", excluded: false, filtered: true, filter: { id: "f1", mode: "include" } }] },
+      { ...source("p2", "Kiosks"), targets: [{ kind: "group", groupId: "g1", excluded: false }] },
+    ],
+  };
+  const groups = { available: true, names: { g1: "All Windows" }, contains: {}, filters: { f1: { name: "Dell devices", rule: '(device.manufacturer -eq "Dell")' } } };
+  const { container, unmount } = await open({ entry: filtered, groups });
+
+  assert.match(textOf(card(container, "Workstations")), /All Windows \(filter: Dell devices\)/);
+  assert.match(textOf(card(container, "Workstations")), /Dell devices: \(device\.manufacturer -eq "Dell"\)/);
+  assert.doesNotMatch(textOf(card(container, "Kiosks")), /device\.manufacturer/);
   await unmount();
 });
 

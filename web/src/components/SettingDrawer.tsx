@@ -149,6 +149,8 @@ function BaselineCheckCard({ check, canUse, isSelected, onUse, onStageNew, newPo
 const isRemoval = (change: Change | undefined) => change?.toStructured?.kind === "removed";
 
 interface PolicyValueCardProps {
+  /** The rules of the assignment filters named in the subtitle — what decides which devices the policy reaches there. */
+  filterRules?: Array<{ name: string; rule: string }>;
   title?: string;
   nameField?: { value: string; onChange: (value: string) => void };
   subtitle: ReactNode;
@@ -168,7 +170,7 @@ interface PolicyValueCardProps {
   onStageRemoval?: (reason: string) => void;
 }
 
-function PolicyValueCard({ title, nameField, subtitle, isNew = false, alert = false, settled, tenantValue, schemas, canStage, change, canRevert, draft, setDraft, onReset, onStage, onRevert, onStageRemoval }: PolicyValueCardProps) {
+function PolicyValueCard({ title, nameField, subtitle, filterRules = [], isNew = false, alert = false, settled, tenantValue, schemas, canStage, change, canRevert, draft, setDraft, onReset, onStage, onRevert, onStageRemoval }: PolicyValueCardProps) {
   const [reason, setReason] = useState(change?.reason ?? "");
   // Asked for, not yet staged: the card shows what staging it will do in place of the editor.
   const [removing, setRemoving] = useState(false);
@@ -210,6 +212,11 @@ function PolicyValueCard({ title, nameField, subtitle, isNew = false, alert = fa
         </div>
       )}
       <div className={(nameField ? "mt-1 " : "mt-0.5 ") + "break-words text-xs " + (isNew ? "text-teal-700" : "text-stone-500")}>{subtitle}</div>
+      {filterRules.map((filter) => (
+        <div key={filter.name} className="mt-0.5 break-words text-xs text-stone-500">
+          {filter.name}: <span className="font-mono text-[11px]">{filter.rule}</span>
+        </div>
+      ))}
 
       <div className="mt-2">
         {editable && removing ? (
@@ -339,6 +346,15 @@ function targetsLabel(source: SettingIndexSource, groups: GroupDirectory | undef
   const excluded = source.targets.filter((t) => t.kind === "group" && t.excluded).map(name);
   if (included.length === 0) return "Not assigned";
   return included.join(", ") + (excluded.length ? " · except " + excluded.join(", ") : "");
+}
+
+/** The filters a policy's assignments use, each once, with its rule — for the ones whose rule the scan read. */
+function filterRulesOf(source: SettingIndexSource, groups: GroupDirectory | undefined): Array<{ name: string; rule: string }> {
+  const ids = [...new Set((source.targets ?? []).flatMap((t) => (t.filter ? [t.filter.id] : [])))];
+  return ids.flatMap((id) => {
+    const filter = groups?.filters?.[id];
+    return filter?.rule ? [{ name: filter.name, rule: filter.rule }] : [];
+  });
 }
 
 /** A value on one line, short enough to sit in a sentence. */
@@ -565,6 +581,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
                   key={n}
                   title={source.policyName}
                   subtitle={withLastSeen(targetsLabel(source, groups), policiesSeen?.[source.policyId]?.seenAt, scannedAt)}
+                  filterRules={filterRulesOf(source, groups)}
                   alert={entry.conflict && source.deployed}
                   settled={change ? change.to : source.value}
                   tenantValue={change ? source.value : undefined}
