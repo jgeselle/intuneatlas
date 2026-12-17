@@ -8,12 +8,15 @@ import { fetchScopeTagChoices } from "../../src/push/scopeTags.js";
 import { buildReport, type ScanReport } from "../../src/scan/report.js";
 import { mergeWithPrevious } from "../../src/scan/merge.js";
 import { fetchVisiblePolicies, restrictToPolicies, type PolicyKind } from "../../src/scan/visibility.js";
+import { changedBy, fetchPolicyAudit } from "../../src/scan/audit.js";
 import { remove, scanUntil, userToken, writeClient } from "./tenant.js";
 
 // Someone whose Intune role covers one scope tag, on a shared instance: what they are shown of a scan made
 // by someone who sees everything, and what a scan of their own does to the stored one. The user is real and
 // signed in; Intune decides what their token may read.
 
+/** From before anything here was created: what the audit log is asked for since. */
+const startedAt = new Date(Date.now() - 60_000).toISOString();
 let client: SeedClient;
 let full: ScanReport;
 let token: string;
@@ -169,4 +172,30 @@ test("live scoped push: they are offered their own scope tag by name, and a new 
   const seen = await scanUntil((r) => (r.settings.some((s) => s.sources.some((source) => source.policyId === policyId)) ? undefined : "the new policy isn't in the scan yet"));
   assert.equal(seen.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)!.sources.find((s) => s.policyId === policyId)!.deployed, false, "assigned to no one");
   assert.ok((await fetchVisiblePolicies(token)).has(policyId));
+});
+
+test("live audit: Intune's audit log names who wrote to a policy — the person by sign-in name, an app by its name", async () => {
+  const own = createdByPush[0];
+  assert.ok(own, "the test before this one created a policy as the scoped user");
+  const window = { since: startedAt, until: new Date(Date.now() + 10 * 60_000).toISOString() };
+  // An event is in the log within a minute or so of the change.
+  let last = "";
+  for (let attempt = 0; attempt < 12; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 15_000));
+    const events = await fetchPolicyAudit(token, startedAt);
+    assert.ok(events, "the signed-in user's token may read the audit log (DeviceManagementApps.Read.All, delegated)");
+    const byUser = changedBy(events, own, window);
+    const bySeeder = changedBy(events, seeded.policies.berlin!, window);
+    const munich = changedBy(events, seeded.policies.munich!, window);
+    last = `their own policy: ${byUser.length} names, Berlin's: ${bySeeder.length}, Munich's: ${munich.length}`;
+    if (byUser.length === 0 || bySeeder.length === 0 || munich.length === 0) continue;
+    assert.deepEqual(byUser.map((name) => name.toLowerCase()), [seeded.user!.upn.toLowerCase()], "the policy they created names them, and nobody else");
+    // The seeder app created Berlin's policy; the scoped user changed nothing that stuck on the assigned one.
+    assert.equal(bySeeder.length, 1);
+    assert.doesNotMatch(bySeeder[0]!, /@/, "an app is named as an app");
+    // The log isn't narrowed to their scope tag: Munich's events are in it too. Who is shown what is decided where history is read.
+    assert.deepEqual(munich, bySeeder);
+    return;
+  }
+  assert.fail(`The audit log never showed the changes: ${last}`);
 });
