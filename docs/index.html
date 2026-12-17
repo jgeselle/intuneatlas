@@ -253,6 +253,10 @@
             It is the one permission that lets the app write. Sign-in never asks for it; it is used only at the
             moment someone pushes a reviewed change (see <a href="#push">Pushing a change</a>). Leave it out and
             the app cannot change anything in your tenant.
+            <br>If your tenant uses scope tags and you push, <code>DeviceManagementRBAC.Read.All</code> is worth
+            adding too. With it, a new policy created from the app can be given scope tags, which someone whose
+            Intune role works within scope tags needs: Intune refuses a policy from them that carries none of
+            theirs. Without it a new policy gets the Default tag, as before.
           </li>
           <li>
             <b>Microsoft Entra ID</b> → <b>Enterprise applications</b> → your app →
