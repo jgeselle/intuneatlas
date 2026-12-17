@@ -461,6 +461,8 @@ function toSchema(definition: SettingDefinitionResponse): SettingSchema {
   const defaultValue = definition.defaultValue?.value;
   if (typeof defaultValue === "number" || (typeof defaultValue === "string" && defaultValue !== "")) schema.defaultValue = defaultValue;
   if (definition.childIds?.length) schema.childIds = definition.childIds;
+  // ".../UPPrinterInstalls/{0}" on a value, not on the collection itself: this value is what the instance's node is called.
+  if (schema.kind === "simple" && /\{\d+\}$/.test(definition.offsetUri ?? "")) schema.namesInstance = true;
   const minCount = num(definition.minimumCount);
   const maxCount = num(definition.maximumCount);
   if (minCount !== undefined) schema.minCount = minCount;

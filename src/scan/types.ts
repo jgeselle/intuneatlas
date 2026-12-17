@@ -36,6 +36,13 @@ export interface SettingSchema {
   max?: number;
   minLength?: number;
   maxLength?: number;
+  /**
+   * A sub-setting that is the name of the instance it is in: a collection
+   * whose path is ".../{0}" makes one CSP node per instance, named by this
+   * value (a printer's shared id under PrinterProvisioning). Its own path
+   * ends at the placeholder.
+   */
+  namesInstance?: boolean;
   /** A sub-setting its parent can't do without (an Administrative Templates option marked required): set with the parent, and not removable. */
   required?: boolean;
   /** What Intune pre-fills for a simple setting, when its definition names one. */
@@ -62,7 +69,14 @@ export type SettingValueNode =
   | { kind: "simpleCollection"; definitionId: string; name: string; items: Array<string | number | boolean> }
   | { kind: "choiceCollection"; definitionId: string; name: string; items: Array<{ optionId: string; label: string }> }
   | { kind: "group"; definitionId: string; name: string; children: SettingValueNode[] }
-  | { kind: "groupCollection"; definitionId: string; name: string; groups: SettingValueNode[][] }
+  | {
+      kind: "groupCollection";
+      definitionId: string;
+      name: string;
+      groups: SettingValueNode[][];
+      /** The sub-setting whose value names each instance's own CSP node, where the definitions say there is one (see SettingSchema.namesInstance). */
+      keyedBy?: string;
+    }
   | { kind: "unknown"; definitionId: string; name: string };
 
 /** A single resolved setting value from a Settings Catalog policy. */

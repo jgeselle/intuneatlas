@@ -151,12 +151,10 @@ async function buildNode(
     return done({ kind: "group", definitionId, name, children: await children(instance.groupSettingValue.children) });
   }
   if (instance.groupSettingCollectionValue) {
-    return done({
-      kind: "groupCollection",
-      definitionId,
-      name,
-      groups: await Promise.all(instance.groupSettingCollectionValue.map((group) => children(group.children))),
-    });
+    const groups = await Promise.all(instance.groupSettingCollectionValue.map((group) => children(group.children)));
+    // By now every sub-setting these instances hold is in `schemas`.
+    const keyedBy = groups.flat().find((child) => schemas[child.definitionId]?.namesInstance)?.definitionId;
+    return done({ kind: "groupCollection", definitionId, name, groups, ...(keyedBy ? { keyedBy } : {}) });
   }
   return done({ kind: "unknown", definitionId, name });
 }

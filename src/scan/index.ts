@@ -140,7 +140,9 @@ export function summarizeSources(
  * it: per CSP node. A group's sub-settings are each a node of their own,
  * so two policies that set different sub-settings of the same group, and
  * the shared ones alike, don't conflict — only a sub-setting both set,
- * to different values, does. Without the structure, the values as shown.
+ * to different values, does. The same goes for a collection whose
+ * instances are each a node named by one of their values: policies that
+ * each add a printer of their own don't conflict. Without the structure, the values as shown.
  */
 function disagree(a: SettingIndexSource, b: SettingIndexSource): boolean {
   const left = a.structured && nodesOf(a.structured);
@@ -173,7 +175,18 @@ function nodesOf(node: SettingValueNode, prefix = "", into = new Map<string, str
     case "group":
       for (const child of node.children) if (!nodesOf(child, path, into)) return undefined;
       return into;
-    case "groupCollection":
+    case "groupCollection": {
+      // Instances that are each a CSP node of their own, named by one of their values (a printer by its
+      // shared id): a node per instance. Two policies adding different printers set different nodes; the
+      // same printer set up differently in two is the same node, twice.
+      const names = node.keyedBy ? node.groups.map((group) => group.find((child) => child.definitionId === node.keyedBy)) : [];
+      if (node.keyedBy && names.every((name) => name?.kind === "simple")) {
+        for (const [i, group] of node.groups.entries()) {
+          const instance = `${path}[${JSON.stringify((names[i] as { value: unknown }).value)}]`;
+          for (const child of group) if (!nodesOf(child, instance, into)) return undefined;
+        }
+        return into;
+      }
       // One instance (WHfB's per-tenant group, say): its sub-settings, each a node. More than one: the list, whole.
       if (node.groups.length === 1) {
         for (const child of node.groups[0]) if (!nodesOf(child, path, into)) return undefined;
@@ -181,6 +194,7 @@ function nodesOf(node: SettingValueNode, prefix = "", into = new Map<string, str
       }
       into.set(path, JSON.stringify(node.groups));
       return into;
+    }
     case "unknown":
       return undefined;
   }
