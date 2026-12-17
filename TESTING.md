@@ -40,8 +40,11 @@ and setup.
 ### Live tests (`npm run test:live`)
 
 `test/live/*.live.ts` run the product's real scan against the test tenant
-and assert on the result. They are not part of `npm test` or CI: they
-need `.env.live`, write to a real tenant and take minutes. Each test
+and assert on the result. They are not part of `npm test` or of the
+checks a push or pull request runs: they need credentials, write to a
+real tenant and take minutes. `.github/workflows/live.yml` runs them once
+a day and on request, with the credentials as repository secrets;
+locally they read `.env.live`. Each test
 creates the objects it needs through the seeder's scenarios, scans with
 the read-only credential, and deletes exactly what it created — the
 tenant's other test objects are left alone.

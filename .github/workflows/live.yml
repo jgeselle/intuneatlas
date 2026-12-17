@@ -1,0 +1,56 @@
+name: Live tests
+
+# The real scan against the dedicated test tenant (`npm run test:live`,
+# test/live): each test creates what it needs there, scans with the
+# read-only app, asserts, and removes what it created. Fixtures can only
+# check what Graph is documented to answer; this checks what it answers.
+#
+# Once a day and by hand — never for a pull request: the run holds
+# credentials that can write to the tenant. They are repository secrets:
+#
+#   SEED_TENANT                test tenant, id or domain
+#   SEED_CLIENT_ID             the write app registration
+#   SEED_CLIENT_SECRET
+#   LIVE_READ_CLIENT_ID        the read-only app IntuneAtlas scans with
+#   LIVE_READ_CLIENT_SECRET
+#   SEED_CONFIRMED_TENANT_ID   the test tenant's id (a GUID): a run writes
+#                              only if this is the tenant Graph reports
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time: two runs would create the same objects side by side.
+concurrency:
+  group: live-tests
+  cancel-in-progress: false
+
+jobs:
+  live:
+    if: github.repository == 'jgeselle/intuneatlas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Live tests against the test tenant
+        env:
+          SEED_TENANT: ${{ secrets.SEED_TENANT }}
+          SEED_CLIENT_ID: ${{ secrets.SEED_CLIENT_ID }}
+          SEED_CLIENT_SECRET: ${{ secrets.SEED_CLIENT_SECRET }}
+          LIVE_READ_CLIENT_ID: ${{ secrets.LIVE_READ_CLIENT_ID }}
+          LIVE_READ_CLIENT_SECRET: ${{ secrets.LIVE_READ_CLIENT_SECRET }}
+          SEED_CONFIRMED_TENANT_ID: ${{ secrets.SEED_CONFIRMED_TENANT_ID }}
+        run: npm run test:live
