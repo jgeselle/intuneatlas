@@ -19,7 +19,12 @@
 
   /* Brand green — a deep forest green, remapped onto Tailwind's `teal`
      scale so every existing `teal-*` class picks it up. */
-  /* The one green left in the sidebar: the dot that says the scan is fresh. */
+  /* The brand green by another name, for the one place in the sidebar that keeps it (the counts): there the `teal` scale itself is pointed at the greys,
+     see `.rail-palette`. Set here, on the root, they take the root's greens — dark mode's included. */
+  --color-brand-100: var(--color-teal-200);
+  --color-brand-200: var(--color-teal-300);
+  --color-brand-900: var(--color-teal-950);
+  /* And the dot that says the scan is fresh. */
   --color-fresh: oklch(0.62 0.12 158);
   --color-teal-50: oklch(0.975 0.015 158);
   --color-teal-100: oklch(0.94 0.035 158);
@@ -105,6 +110,11 @@
    for tints and links in the content. Accents keep their hue. */
 [data-theme="dark"] {
   color-scheme: dark;
+
+  /* On near-black a tint a step lower already reads as green. */
+  --color-brand-100: var(--color-teal-100);
+  --color-brand-200: var(--color-teal-200);
+  --color-brand-900: var(--color-teal-900);
 
   /* Neutral greys, from a #0a0a0a page up — no warm tint, which on near-black reads as brown. */
   --color-surface: #141414;

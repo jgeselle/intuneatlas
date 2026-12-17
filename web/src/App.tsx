@@ -749,7 +749,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
                 <span
                   className={
                     "ml-auto rounded px-1.5 py-0.5 text-xs tabular-nums transition-opacity duration-150 " +
-                    (active ? "bg-teal-700 text-teal-50" : "bg-teal-800 text-teal-200") +
+                    (active ? "bg-brand-200 text-brand-900" : "bg-brand-100 text-brand-900") +
                     " " +
                     railDim()
                   }
