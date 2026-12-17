@@ -1,0 +1,47 @@
+name: Site
+
+# The site (intuneatlas.com: landing page, docs, install scripts) is what
+# Cloudflare Pages serves from the `stable` branch — not from `main`. So
+# docs can be committed to `main` with the code they describe, and go
+# live when that code is released: publishing a stable release moves
+# `stable` to its tag. `main` is only a preview deployment until then.
+#
+# By hand (Actions -> Site -> Run workflow) it publishes `main` as it is:
+# for a fix to the site that shouldn't wait for a release. That takes
+# everything on `main` with it, unreleased docs included.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+
+jobs:
+  publish:
+    # A stable release, or a run by hand. Not the nightly, not a prerelease.
+    if: github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || 'main' }}
+          fetch-depth: 0
+
+      - name: Move stable to this commit
+        run: |
+          git fetch origin stable
+          if git merge-base --is-ancestor HEAD origin/stable; then
+            echo "The site already has this commit: nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Only ever forwards: a site that is ahead of this commit some other way is left for a person to sort out.
+          if ! git merge-base --is-ancestor origin/stable HEAD; then
+            echo "::error::stable is not an ancestor of $(git rev-parse --short HEAD); not moving it."
+            exit 1
+          fi
+          git push origin HEAD:refs/heads/stable
+          echo "Site published from $(git rev-parse --short HEAD)." >> "$GITHUB_STEP_SUMMARY"
