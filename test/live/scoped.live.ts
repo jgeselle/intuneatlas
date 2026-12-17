@@ -4,6 +4,7 @@ import { GRAPH_BETA_BASE, type SeedClient } from "../../scripts/seed-tenant/clie
 import { seedScoped, type SeededScoped } from "../../scripts/seed-tenant/scenarios/scoped.js";
 import { createConfigurationPolicy } from "../../scripts/seed-tenant/objects.js";
 import { pushNewPolicy, pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
+import { fetchScopeTagChoices } from "../../src/push/scopeTags.js";
 import { buildReport, type ScanReport } from "../../src/scan/report.js";
 import { mergeWithPrevious } from "../../src/scan/merge.js";
 import { fetchVisiblePolicies, restrictToPolicies, type PolicyKind } from "../../src/scan/visibility.js";
@@ -145,4 +146,25 @@ test("live scoped push: with their own sign-in they change a Berlin policy; a Mu
   const settled = await scanUntil((r) => (valueIn(r, seeded.policies.munich!) && valueIn(r, seeded.policies.berlin!) ? undefined : "the policies aren't in the scan"));
   assert.equal(valueIn(settled, seeded.policies.munich!)!.value, munichNow.value, "Munich's policy is as it was");
   assert.equal(valueIn(settled, seeded.policies.berlin!)!.value, berlinNow.value, "and so is the assigned Berlin one");
+});
+
+test("live scoped push: they are offered their own scope tag by name, and a new policy created with it is theirs", async () => {
+  const choices = await fetchScopeTagChoices(token);
+  // What they see carries only their tag — and, as it happens here, nothing else's.
+  assert.deepEqual(choices.preselected, [seeded.tagId]);
+  const own = choices.tags.find((tag) => tag.id === seeded.tagId);
+  assert.match(own?.name ?? "", /^\[intuneatlas-test\] Berlin [0-9a-f]{4}$/);
+  assert.equal(choices.tags.some((tag) => tag.id === "0"), false, "Default isn't theirs, and isn't offered");
+
+  const camera = full.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)!;
+  const node = camera.sources.find((s) => s.policyId === seeded.policies.munich)!.structured!;
+  const { policyId } = await pushNewPolicy(token, { name: "[intuneatlas-test] scoped push new", platform: "windows10", settings: [{ definitionId: seeded.cameraDefinitionId!, node, schemas: camera.schemas }], scopeTagIds: choices.preselected });
+  createdByPush.push(policyId);
+
+  const created = await client.get<{ roleScopeTagIds: string[] }>(`/deviceManagement/configurationPolicies/${policyId}?$select=id,roleScopeTagIds`, GRAPH_BETA_BASE);
+  assert.deepEqual(created.roleScopeTagIds, [seeded.tagId]);
+  // And it is among what they can see.
+  const seen = await scanUntil((r) => (r.settings.some((s) => s.sources.some((source) => source.policyId === policyId)) ? undefined : "the new policy isn't in the scan yet"));
+  assert.equal(seen.settings.find((s) => s.definitionId === seeded.cameraDefinitionId)!.sources.find((s) => s.policyId === policyId)!.deployed, false, "assigned to no one");
+  assert.ok((await fetchVisiblePolicies(token)).has(policyId));
 });
