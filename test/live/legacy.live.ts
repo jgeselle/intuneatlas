@@ -6,6 +6,7 @@ import { choiceSettingInstance, findFirstSimpleOrChoice } from "../../scripts/se
 import { pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
 import { summarizeSources } from "../../src/scan/index.js";
 import type { ScanReport } from "../../src/scan/report.js";
+import { taggedName } from "../../scripts/seed-tenant/client.js";
 import { remove, scanUntil, writeClient, writeToken } from "./tenant.js";
 
 // Profiles from before the Settings Catalog: a Device restrictions profile read under the catalog's own
@@ -17,7 +18,7 @@ let client: SeedClient;
 let report: ScanReport;
 let group: CreatedGroup | undefined;
 let cameraId = "";
-const made: { restrictions?: string; custom?: string; other?: string; catalog?: string; endpointA?: string; endpointB?: string; ring?: string } = {};
+const made: { restrictions?: string; custom?: string; other?: string; catalog?: string; endpointA?: string; endpointB?: string; ring?: string; wifiOffice?: string; wifiGuest?: string } = {};
 
 const cameraRow = (r: ScanReport) => r.settings.find((s) => s.definitionId === cameraId || s.key.startsWith(cameraId + "::"));
 const ours = (r: ScanReport) => (cameraRow(r)?.sources ?? []).filter((s) => s.policyId === made.restrictions || s.policyId === made.catalog);
@@ -39,19 +40,37 @@ before(async () => {
       properties: { omaSettings: [{ "@odata.type": "#microsoft.graph.omaSettingInteger", displayName: "Active hours start", omaUri: OMA_PATH, value: 8 }] },
     })
   ).id;
-  // Not a type whose properties are read as settings.
-  made.other = (await createDeviceConfiguration(client, { name: "legacy live other type", odataType: "#microsoft.graph.windows10SecureAssessmentConfiguration", properties: { allowPrinting: true } })).id;
+  // Not read: a custom profile of another platform holds rows or a file, not properties.
+  made.other = (
+    await createDeviceConfiguration(client, {
+      name: "legacy live other type",
+      odataType: "#microsoft.graph.androidCustomConfiguration",
+      properties: { omaSettings: [{ "@odata.type": "#microsoft.graph.omaSettingInteger", displayName: "Probe", omaUri: "./Vendor/MSFT/Example/Probe", value: 1 }] },
+    })
+  ).id;
   const ENDPOINT = "#microsoft.graph.windows10EndpointProtectionConfiguration";
   made.endpointA = (await createDeviceConfiguration(client, { name: "legacy live endpoint A", odataType: ENDPOINT, properties: { firewallBlockStatefulFTP: true, firewallIdleTimeoutForSecurityAssociationInSeconds: 300 } })).id;
   made.endpointB = (await createDeviceConfiguration(client, { name: "legacy live endpoint B", odataType: ENDPOINT, properties: { firewallIdleTimeoutForSecurityAssociationInSeconds: 600 } })).id;
   made.ring = (await createDeviceConfiguration(client, { name: "legacy live ring", odataType: "#microsoft.graph.windowsUpdateForBusinessConfiguration", properties: { featureUpdatesDeferralPeriodInDays: 14 } })).id;
+  // Two Wi-Fi networks for the same devices. Only in beta, so not through the helper above.
+  for (const [key, ssid] of [["wifiOffice", "intuneatlas-office"], ["wifiGuest", "intuneatlas-guest"]] as const) {
+    const wifi = await client.post<{ id: string }>(
+      "/deviceManagement/deviceConfigurations",
+      { "@odata.type": "#microsoft.graph.windowsWifiConfiguration", displayName: taggedName(`legacy live ${ssid}`), ssid, networkName: ssid, wifiSecurityType: "wpa2Personal", preSharedKey: "not-a-real-key-1234", connectAutomatically: true },
+      GRAPH_BETA_BASE,
+    );
+    made[key] = wifi!.id;
+  }
   made.catalog = (await createConfigurationPolicy(client, { name: "legacy live catalog", platforms: "windows10", settings: [choiceSettingInstance(camera.id, allowed.itemId)] })).id;
   for (const id of [made.restrictions, made.custom, made.endpointA, made.endpointB, made.ring]) await assignDeviceConfiguration(client, id, target);
+  for (const id of [made.wifiOffice, made.wifiGuest]) {
+    await client.post(`/deviceManagement/deviceConfigurations/${id}/assign`, { assignments: [{ target: { "@odata.type": "#microsoft.graph.groupAssignmentTarget", groupId: group.id } }] }, GRAPH_BETA_BASE);
+  }
   await assignPolicy(client, made.catalog, target);
 
   report = await scanUntil((r) => {
     if (ours(r).filter((s) => s.deployed).length < 2) return "the Device restrictions profile and the catalog policy aren't both in the scan, assigned";
-    for (const [name, id] of Object.entries({ custom: made.custom, "endpoint A": made.endpointA, "endpoint B": made.endpointB, ring: made.ring })) {
+    for (const [name, id] of Object.entries({ custom: made.custom, "endpoint A": made.endpointA, "endpoint B": made.endpointB, ring: made.ring, "office Wi-Fi": made.wifiOffice, "guest Wi-Fi": made.wifiGuest })) {
       if (!r.settings.some((s) => s.sources.some((source) => source.policyId === id && source.deployed))) return `the ${name} profile isn't in the scan, assigned`;
     }
     return undefined;
@@ -61,7 +80,7 @@ before(async () => {
 after(async () => {
   if (!client) return;
   await remove(client, [
-    ...[made.restrictions, made.custom, made.other, made.endpointA, made.endpointB, made.ring].filter(Boolean).map((id) => ({ path: `/deviceManagement/deviceConfigurations/${id}` })),
+    ...[made.restrictions, made.custom, made.other, made.endpointA, made.endpointB, made.ring, made.wifiOffice, made.wifiGuest].filter(Boolean).map((id) => ({ path: `/deviceManagement/deviceConfigurations/${id}` })),
     ...(made.catalog ? [{ path: `/deviceManagement/configurationPolicies/${made.catalog}`, base: GRAPH_BETA_BASE }] : []),
     ...(group ? [{ path: `/groups/${group.id}` }] : []),
   ]);
@@ -110,6 +129,19 @@ test("live legacy: two Endpoint protection profiles for one group that disagree 
   const timeout = property("windows10EndpointProtectionConfiguration", "firewallIdleTimeoutForSecurityAssociationInSeconds");
   assert.deepEqual([valueIn(timeout, made.endpointA), valueIn(timeout, made.endpointB)], ["300", "600"]);
   assert.equal(summarizeSources(timeout!.sources.filter((s) => [made.endpointA, made.endpointB].includes(s.policyId as string)), report.groups).conflict, true);
+});
+
+test("live legacy: two Wi-Fi profiles for one group are listed side by side, not as a conflict, and their key is never shown", () => {
+  const ssid = report.settings.find((s) => s.key === "profile.windowsWifiConfiguration.ssid::windows10");
+  const ours = ssid!.sources.filter((s) => [made.wifiOffice, made.wifiGuest].includes(s.policyId));
+  assert.deepEqual(ours.map((s) => s.value).sort(), ["intuneatlas-guest", "intuneatlas-office"]);
+  assert.equal(ssid!.category, "Wi-Fi");
+  assert.equal(ssid!.conflict, false);
+  assert.notEqual(ssid!.state, "Conflict");
+
+  const key = report.settings.find((s) => s.key === "profile.windowsWifiConfiguration.preSharedKey::windows10");
+  for (const source of key?.sources ?? []) assert.equal(source.value, "Hidden");
+  assert.equal(JSON.stringify(report).includes("not-a-real-key-1234"), false, "the key is nowhere in the scan");
 });
 
 test("live legacy: a Device restrictions profile's other settings are listed beside its matched switch", () => {
