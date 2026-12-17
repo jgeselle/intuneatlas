@@ -86,9 +86,9 @@ Every setting is in exactly one of six states:
   says: the Open Intune Baseline, a CIS export, or your own gold-standard
   policies. It may be weaker or stricter; which way is stronger isn't known.
 - **Missing** — a baseline expects a setting that no policy configures.
-  Administrative Templates profiles and security baselines from the older
-  templates aren't read; a setting configured only there shows as Missing, and
-  the line under **Sync now** says how many of those the tenant has.
+  Security baselines from the older templates aren't read; a setting
+  configured only there shows as Missing, and the line under **Sync now** says
+  how many of those the tenant has.
 - **Not assigned** — a policy sets it, but the policy isn't assigned to any
   group, so it doesn't reach any devices.
 - **Meets baseline** / **Not checked** — passing, or not covered by any

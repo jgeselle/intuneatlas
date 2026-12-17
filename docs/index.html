@@ -312,7 +312,11 @@
             Meets baseline or Not checked. Rows of custom OMA-URI profiles are settings too, one per row, by
             their OMA-URI. Intune encrypts their text and certificate values, so those show by file name or
             as encrypted, and they can't be edited in the app. A Device restrictions profile shows the few
-            switches the app reads, and only those it blocks: one left alone is not configured. A group of
+            switches the app reads, and only those it blocks: one left alone is not configured. The settings
+            of Administrative Templates profiles are listed as well, each as Enabled with its options or
+            Disabled, under its Group Policy path. They are compared with each other, not with the Settings
+            Catalog setting that may do the same, and they can't be edited in the app or held against a
+            baseline. A group of
             sub-settings split between policies, such as Windows Hello for Business, is a conflict only where
             two of them set the same sub-setting differently.
           </li>
@@ -351,8 +355,7 @@
         <p>
           Under <b>Sync now</b>, a line starting <b>Not read</b> names what the last scan left out: kinds of
           policy the scanner's Intune role may not read, and policies the app doesn't read at all —
-          Administrative Templates profiles, security baselines from the older templates, and device
-          configuration profiles of other types. A setting configured only there shows as Missing. A policy
+          security baselines from the older templates, and device configuration profiles of other types. A setting configured only there shows as Missing. A policy
           the last scan didn't see, because whoever ran it sees only part of the tenant, is shown with the
           date it was <b>last seen</b>.
         </p>
