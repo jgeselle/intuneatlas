@@ -17,7 +17,7 @@ let client: SeedClient;
 let report: ScanReport;
 let group: CreatedGroup | undefined;
 let cameraId = "";
-const made: { restrictions?: string; custom?: string; other?: string; catalog?: string } = {};
+const made: { restrictions?: string; custom?: string; other?: string; catalog?: string; endpointA?: string; endpointB?: string; ring?: string } = {};
 
 const cameraRow = (r: ScanReport) => r.settings.find((s) => s.definitionId === cameraId || s.key.startsWith(cameraId + "::"));
 const ours = (r: ScanReport) => (cameraRow(r)?.sources ?? []).filter((s) => s.policyId === made.restrictions || s.policyId === made.catalog);
@@ -31,7 +31,7 @@ before(async () => {
 
   group = await createTestGroup(client, "legacy live target");
   const target = [{ kind: "group" as const, groupId: group.id }];
-  made.restrictions = (await createDeviceConfiguration(client, { name: "legacy live restrictions", odataType: "#microsoft.graph.windows10GeneralConfiguration", properties: { cameraBlocked: true } })).id;
+  made.restrictions = (await createDeviceConfiguration(client, { name: "legacy live restrictions", odataType: "#microsoft.graph.windows10GeneralConfiguration", properties: { cameraBlocked: true, passwordMinimumLength: 12 } })).id;
   made.custom = (
     await createDeviceConfiguration(client, {
       name: "legacy live custom",
@@ -39,21 +39,29 @@ before(async () => {
       properties: { omaSettings: [{ "@odata.type": "#microsoft.graph.omaSettingInteger", displayName: "Active hours start", omaUri: OMA_PATH, value: 8 }] },
     })
   ).id;
-  made.other = (await createDeviceConfiguration(client, { name: "legacy live other type", odataType: "#microsoft.graph.windows10EndpointProtectionConfiguration", properties: { firewallBlockStatefulFTP: true } })).id;
+  // Not a type whose properties are read as settings.
+  made.other = (await createDeviceConfiguration(client, { name: "legacy live other type", odataType: "#microsoft.graph.windows10SecureAssessmentConfiguration", properties: { allowPrinting: true } })).id;
+  const ENDPOINT = "#microsoft.graph.windows10EndpointProtectionConfiguration";
+  made.endpointA = (await createDeviceConfiguration(client, { name: "legacy live endpoint A", odataType: ENDPOINT, properties: { firewallBlockStatefulFTP: true, firewallIdleTimeoutForSecurityAssociationInSeconds: 300 } })).id;
+  made.endpointB = (await createDeviceConfiguration(client, { name: "legacy live endpoint B", odataType: ENDPOINT, properties: { firewallIdleTimeoutForSecurityAssociationInSeconds: 600 } })).id;
+  made.ring = (await createDeviceConfiguration(client, { name: "legacy live ring", odataType: "#microsoft.graph.windowsUpdateForBusinessConfiguration", properties: { featureUpdatesDeferralPeriodInDays: 14 } })).id;
   made.catalog = (await createConfigurationPolicy(client, { name: "legacy live catalog", platforms: "windows10", settings: [choiceSettingInstance(camera.id, allowed.itemId)] })).id;
-  for (const id of [made.restrictions, made.custom]) await assignDeviceConfiguration(client, id, target);
+  for (const id of [made.restrictions, made.custom, made.endpointA, made.endpointB, made.ring]) await assignDeviceConfiguration(client, id, target);
   await assignPolicy(client, made.catalog, target);
 
   report = await scanUntil((r) => {
     if (ours(r).filter((s) => s.deployed).length < 2) return "the Device restrictions profile and the catalog policy aren't both in the scan, assigned";
-    return r.settings.some((s) => s.sources.some((source) => source.policyId === made.custom && source.deployed)) ? undefined : "the custom profile isn't in the scan, assigned";
+    for (const [name, id] of Object.entries({ custom: made.custom, "endpoint A": made.endpointA, "endpoint B": made.endpointB, ring: made.ring })) {
+      if (!r.settings.some((s) => s.sources.some((source) => source.policyId === id && source.deployed))) return `the ${name} profile isn't in the scan, assigned`;
+    }
+    return undefined;
   });
 });
 
 after(async () => {
   if (!client) return;
   await remove(client, [
-    ...[made.restrictions, made.custom, made.other].filter(Boolean).map((id) => ({ path: `/deviceManagement/deviceConfigurations/${id}` })),
+    ...[made.restrictions, made.custom, made.other, made.endpointA, made.endpointB, made.ring].filter(Boolean).map((id) => ({ path: `/deviceManagement/deviceConfigurations/${id}` })),
     ...(made.catalog ? [{ path: `/deviceManagement/configurationPolicies/${made.catalog}`, base: GRAPH_BETA_BASE }] : []),
     ...(group ? [{ path: `/groups/${group.id}` }] : []),
   ]);
@@ -80,6 +88,35 @@ test("live legacy: a custom profile's row is a setting by its OMA-URI, with its 
 test("live legacy: a profile of a type the scan doesn't read is counted, and is in no setting", () => {
   assert.ok((report.notScanned?.otherProfiles ?? 0) >= 1);
   assert.equal(report.settings.some((s) => s.sources.some((source) => source.policyId === made.other)), false);
+});
+
+const property = (type: string, path: string) => report.settings.find((s) => s.key === `profile.${type}.${path}::windows10`);
+const valueIn = (entry: ReturnType<typeof property>, policyId: string | undefined) => entry?.sources.find((source) => source.policyId === policyId)?.value;
+
+test("live legacy: what an Endpoint protection profile and an update ring set are rows of their own, by Graph's name for each", () => {
+  const ftp = property("windows10EndpointProtectionConfiguration", "firewallBlockStatefulFTP");
+  assert.deepEqual([ftp?.name, ftp?.category, valueIn(ftp, made.endpointA)], ["Firewall block stateful ftp", "Endpoint protection", "Yes"]);
+  // Profile B leaves that switch alone, so it isn't among the profiles setting it.
+  assert.equal(valueIn(ftp, made.endpointB), undefined);
+
+  const deferral = property("windowsUpdateForBusinessConfiguration", "featureUpdatesDeferralPeriodInDays");
+  assert.deepEqual([deferral?.category, valueIn(deferral, made.ring)], ["Update ring", "14"]);
+  // A profile nobody filled in sends every property; only what was set is listed for it.
+  const fromA = report.settings.filter((s) => s.sources.some((source) => source.policyId === made.endpointA)).map((s) => s.name);
+  assert.deepEqual(fromA.sort(), ["Firewall block stateful ftp", "Firewall idle timeout for security association in seconds"], `listed for profile A: ${fromA.join(", ")}`);
+});
+
+test("live legacy: two Endpoint protection profiles for one group that disagree are a conflict", () => {
+  const timeout = property("windows10EndpointProtectionConfiguration", "firewallIdleTimeoutForSecurityAssociationInSeconds");
+  assert.deepEqual([valueIn(timeout, made.endpointA), valueIn(timeout, made.endpointB)], ["300", "600"]);
+  assert.equal(summarizeSources(timeout!.sources.filter((s) => [made.endpointA, made.endpointB].includes(s.policyId as string)), report.groups).conflict, true);
+});
+
+test("live legacy: a Device restrictions profile's other settings are listed beside its matched switch", () => {
+  const length = property("windows10GeneralConfiguration", "passwordMinimumLength");
+  assert.equal(valueIn(length, made.restrictions), "12");
+  // The camera switch is the Settings Catalog's row, and not a second one of the profile's own.
+  assert.equal(property("windows10GeneralConfiguration", "cameraBlocked"), undefined);
 });
 
 test("live legacy push: the switch can't be set to anything but blocked; removing it turns it off, and the conflict is gone", async () => {
