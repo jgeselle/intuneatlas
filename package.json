@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc && npm run build:ui",
     "build:ui": "cd web && npm install && npm run build",
+    "bump": "node scripts/version.mjs set",
     "bundle": "node scripts/bundle.mjs",
     "package": "node scripts/bundle.mjs && node scripts/build-sea.mjs",
     "dev": "tsx src/cli.ts",

@@ -31,8 +31,8 @@ const program = new Command();
 program
   .name("intuneatlas")
   .description("Flatten every Intune profile into one settings index, matched by the real setting — not just a shared name.")
-  // Keep in sync with package.json's "version" — not read dynamically
-  // because the packaged exe doesn't ship package.json alongside it.
+  // Written by `npm run bump` (scripts/version.mjs), with package.json's — not read
+  // from there because the packaged exe doesn't ship package.json alongside it.
   .version("0.6.2");
 
 function withAuthOptions(command: Command): Command {
