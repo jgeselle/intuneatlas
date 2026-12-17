@@ -99,7 +99,8 @@ same way as the first).
 - `scoped` — someone who works within an Intune scope tag: a "Berlin"
   scope tag, a policy tagged Berlin only, two policies with the Default
   tag only (one conflicting with Berlin's on the camera, one setting
-  something Berlin doesn't), and a test user holding the built-in
+  something Berlin doesn't), an Administrative Templates profile on each
+  side, and a test user holding the built-in
   "Policy and Profile manager" role limited to the Berlin tag. The user's
   password is printed once. For testing scope-aware scanning
   (`src/scan/merge.ts`).

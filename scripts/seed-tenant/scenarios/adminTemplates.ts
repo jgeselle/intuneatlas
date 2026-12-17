@@ -16,14 +16,14 @@ interface Presentation {
   label?: string;
 }
 
-interface Definition {
+export interface Definition {
   id: string;
   displayName: string;
   classType: "user" | "machine";
   presentations: Presentation[];
 }
 
-async function findDefinition(client: SeedClient, displayName: string, classType: "user" | "machine"): Promise<Definition> {
+export async function findAdminTemplateDefinition(client: SeedClient, displayName: string, classType: "user" | "machine"): Promise<Definition> {
   const found = await client.getAll<Omit<Definition, "presentations">>(`/deviceManagement/groupPolicyDefinitions?$filter=displayName eq '${displayName}'`, GRAPH_BETA_BASE);
   const definition = found.find((d) => d.classType === classType);
   if (!definition) throw new Error(`No Administrative Templates definition "${displayName}" for ${classType}.`);
@@ -32,7 +32,7 @@ async function findDefinition(client: SeedClient, displayName: string, classType
 }
 
 /** One definition's state in a profile: enabled with these option values (by option kind), or disabled. */
-interface Value {
+export interface Value {
   definition: Definition;
   enabled: boolean;
   /** Option values, each for the first option of that kind: "DropdownList" -> "255", "DecimalTextBox" -> 600. */
@@ -60,35 +60,45 @@ export interface SeededAdminTemplates {
   definitions: Record<"autoplay" | "autorun" | "screenSaver", string>;
 }
 
-async function createProfile(client: SeedClient, label: string, values: Value[], created: SeededAdminTemplates): Promise<string> {
-  const profile = await client.post<{ id: string }>("/deviceManagement/groupPolicyConfigurations", { displayName: taggedName(label), description: "" }, GRAPH_BETA_BASE);
+/** A profile holding these values. `made` is told its id as soon as it exists — before its values are written, which can still fail. */
+export async function createAdminTemplatesProfile(
+  client: SeedClient,
+  label: string,
+  values: Value[],
+  options: { roleScopeTagIds?: string[]; groupId?: string; made?: (id: string) => void } = {},
+): Promise<string> {
+  const profile = await client.post<{ id: string }>(
+    "/deviceManagement/groupPolicyConfigurations",
+    { displayName: taggedName(label), description: "", ...(options.roleScopeTagIds ? { roleScopeTagIds: options.roleScopeTagIds } : {}) },
+    GRAPH_BETA_BASE,
+  );
   const id = profile?.id ?? "dry-run-profile-id";
-  created.profileIds.push(id);
+  options.made?.(id);
   await client.post(`/deviceManagement/groupPolicyConfigurations/${id}/updateDefinitionValues`, { added: values.map(toGraph), updated: [], deletedIds: [] }, GRAPH_BETA_BASE);
+  if (options.groupId) {
+    await client.post(`/deviceManagement/groupPolicyConfigurations/${id}/assign`, { assignments: [{ target: { "@odata.type": "#microsoft.graph.groupAssignmentTarget", groupId: options.groupId } }] }, GRAPH_BETA_BASE);
+  }
   return id;
 }
 
 /** `created` is filled in as objects come into being, so it says what to remove even if a later step fails. */
 export async function seedAdminTemplates(client: SeedClient, created: SeededAdminTemplates = { profileIds: [], definitions: { autoplay: "", autorun: "", screenSaver: "" } }): Promise<SeededAdminTemplates> {
-  const autoplay = await findDefinition(client, "Turn off Autoplay", "machine");
-  const autorun = await findDefinition(client, "Set the default behavior for AutoRun", "machine");
-  const screenSaver = await findDefinition(client, "Screen saver timeout", "user");
+  const autoplay = await findAdminTemplateDefinition(client, "Turn off Autoplay", "machine");
+  const autorun = await findAdminTemplateDefinition(client, "Set the default behavior for AutoRun", "machine");
+  const screenSaver = await findAdminTemplateDefinition(client, "Screen saver timeout", "user");
   created.definitions = { autoplay: autoplay.id, autorun: autorun.id, screenSaver: screenSaver.id };
 
   const group = (created.group = await createTestGroup(client, "admin templates target"));
-  const a = await createProfile(client, "admin templates A", [
+  const made = { groupId: group.id, made: (id: string) => created.profileIds.push(id) };
+  await createAdminTemplatesProfile(client, "admin templates A", [
     { definition: autoplay, enabled: true, options: { DropdownList: "255" } },
     { definition: autorun, enabled: true, options: { DropdownList: "1" } },
     { definition: screenSaver, enabled: true, options: { DecimalTextBox: 600 } },
-  ], created);
-  const b = await createProfile(client, "admin templates B", [
+  ], made);
+  await createAdminTemplatesProfile(client, "admin templates B", [
     { definition: autoplay, enabled: true, options: { DropdownList: "181" } },
     { definition: autorun, enabled: false },
-  ], created);
-
-  for (const id of [a, b]) {
-    await client.post(`/deviceManagement/groupPolicyConfigurations/${id}/assign`, { assignments: [{ target: { "@odata.type": "#microsoft.graph.groupAssignmentTarget", groupId: group.id } }] }, GRAPH_BETA_BASE);
-  }
+  ], made);
   console.log(`adminTemplates: two profiles for "${group.displayName}" — Autoplay differs (All drives / CD-ROM), AutoRun enabled / disabled, Screen saver timeout 600 in A only.`);
   return created;
 }

@@ -34,7 +34,11 @@ const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedCli
   legacyConflict: (client) => seedLegacyConflict(client, arg),
   dependentChoice: (client) => seedDependentChoice(client, arg),
   compliance: (client) => seedCompliance(client),
-  scoped: (client) => seedScoped(client),
+  scoped: async (client) => {
+    const { user } = await seedScoped(client);
+    // The only place it is shown: it is kept nowhere.
+    if (user) console.log(`  Password of ${user.upn} (shown once): ${user.password}`);
+  },
   teardown: (client) => teardown(client),
 };
 

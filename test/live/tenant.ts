@@ -39,6 +39,27 @@ export function writeToken(): Promise<string> {
   return createClientCredentialsAuth({ tenantId: env("SEED_TENANT"), clientId: env("SEED_CLIENT_ID"), clientSecret: env("SEED_CLIENT_SECRET") }).getToken();
 }
 
+/**
+ * A token for a test user signed in to the read-only app, as the web UI holds one for whoever is
+ * signed in — what Intune applies that person's role and scope tags to. Got with the user's
+ * password and no browser, which works for a test user with no MFA and nobody else.
+ */
+export async function userToken(upn: string, password: string): Promise<string> {
+  const body = new URLSearchParams({
+    grant_type: "password",
+    client_id: env("LIVE_READ_CLIENT_ID"),
+    client_secret: env("LIVE_READ_CLIENT_SECRET"),
+    scope: "https://graph.microsoft.com/.default",
+    username: upn,
+    password,
+  });
+  const response = await fetch(`https://login.microsoftonline.com/${env("SEED_TENANT")}/oauth2/v2.0/token`, { method: "POST", body });
+  const answer = (await response.json()) as { access_token?: string; error?: string; error_description?: string };
+  // Entra's description names the user and nothing secret; the password is never part of it.
+  if (!answer.access_token) throw new Error(`Sign-in as the test user failed: ${answer.error} ${(answer.error_description ?? "").split("Trace ID")[0]}`);
+  return answer.access_token;
+}
+
 /** A scan of the test tenant with the read-only app, exactly as `intuneatlas scan` builds it. */
 export async function scan(): Promise<ScanReport> {
   const tenant = env("SEED_TENANT");
