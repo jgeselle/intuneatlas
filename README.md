@@ -77,11 +77,9 @@ Every setting is in exactly one of six states:
 
 - **Conflict** — two policies set the same setting to different values and
   can reach the same group. Different values for different groups, such as
-  update rings, are not a conflict. Neither are two policies whose assignment
-  filters no device can pass together, such as one filtered to Dell and one
-  to HP. Nor is a group of sub-settings split between policies (Windows
-  Hello for Business, say): only a sub-setting two of them set differently
-  is.
+  update rings, are not a conflict. Neither is a group of sub-settings split
+  between policies (Windows Hello for Business, say): only a sub-setting two
+  of them set differently is.
 - **Differs from baseline** — the setting isn't what a baseline you've loaded
   says: the Open Intune Baseline, a CIS export, or your own gold-standard
   policies. It may be weaker or stricter; which way is stronger isn't known.

@@ -453,12 +453,6 @@
           group. Different values for different groups, such as update rings, are not a conflict.
         </p>
         <p>
-          Neither are two policies whose assignment filters no device can pass together: one filtered to
-          Dell and one to HP, or one that includes a filter the other excludes. A filter's rule is compared
-          with the other policy's, never run against devices, so two filters on different properties (Dell,
-          and corporate-owned) still count as able to overlap.
-        </p>
-        <p>
           This is what is aimed at a group, not what one device ends up with: a device can be in several
           groups. Group names and nesting need the optional <code>Group.ReadBasic.All</code> permission
           (<a href="#register-app">above</a>); without it groups are listed by ID.
