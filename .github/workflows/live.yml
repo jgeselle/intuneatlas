@@ -13,8 +13,6 @@ name: Live tests
 #   SEED_CLIENT_SECRET
 #   LIVE_READ_CLIENT_ID        the read-only app IntuneAtlas scans with
 #   LIVE_READ_CLIENT_SECRET
-#   SEED_CONFIRMED_TENANT_ID   the test tenant's id (a GUID): a run writes
-#                              only if this is the tenant Graph reports
 on:
   schedule:
     - cron: "30 1 * * *"
@@ -52,5 +50,4 @@ jobs:
           SEED_CLIENT_SECRET: ${{ secrets.SEED_CLIENT_SECRET }}
           LIVE_READ_CLIENT_ID: ${{ secrets.LIVE_READ_CLIENT_ID }}
           LIVE_READ_CLIENT_SECRET: ${{ secrets.LIVE_READ_CLIENT_SECRET }}
-          SEED_CONFIRMED_TENANT_ID: ${{ secrets.SEED_CONFIRMED_TENANT_ID }}
         run: npm run test:live

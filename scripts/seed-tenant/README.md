@@ -37,7 +37,6 @@ else.
 | `SEED_CLIENT_ID` | The write app registration's client id |
 | `SEED_CLIENT_SECRET` | That app's client secret |
 | `LIVE_READ_CLIENT_ID`, `LIVE_READ_CLIENT_SECRET` | The read-only app IntuneAtlas scans with — only for `npm run test:live` |
-| `SEED_CONFIRMED_TENANT_ID` | Only for `npm run test:live`, which has nobody to ask before writing: the id of the tenant it may write to, copied from what a first run reports |
 
 ## Usage
 

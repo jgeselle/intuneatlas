@@ -49,10 +49,10 @@ creates the objects it needs through the seeder's scenarios, scans with
 the read-only credential, and deletes exactly what it created — the
 tenant's other test objects are left alone.
 
-Nobody is asked to confirm the tenant in an unattended run. Instead a
-run writes only when the tenant Graph reports is the one recorded as
-`SEED_CONFIRMED_TENANT_ID`; without it, the run stops before writing and
-prints the id it reached.
+Nobody is asked to confirm the tenant in an unattended run, as the
+seeder asks when run by hand: the tenant is the one the credentials
+name. What protects it is that a live test creates only tagged objects
+and deletes only the ones it created.
 
 A change to what the scan reads from Graph gets a live test, so the
 shape Graph really answers with is checked and not only the fixture

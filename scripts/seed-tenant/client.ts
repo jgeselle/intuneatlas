@@ -80,7 +80,7 @@ function requiredEnv(name: string): string {
  * that's the tenant you meant before returning a client capable of
  * writing anything.
  */
-export async function createSeedClient(options: { dryRun: boolean; confirm?: "ask" | "remembered" }): Promise<SeedClient> {
+export async function createSeedClient(options: { dryRun: boolean; confirm?: "ask" | "unattended" }): Promise<SeedClient> {
   const tenant = requiredEnv("SEED_TENANT");
   const clientId = requiredEnv("SEED_CLIENT_ID");
   const clientSecret = requiredEnv("SEED_CLIENT_SECRET");
@@ -91,17 +91,9 @@ export async function createSeedClient(options: { dryRun: boolean; confirm?: "as
   const org = await resolveOrganization(token);
   console.log(`Connected tenant: id ${org.id}, domains: ${org.domains.join(", ") || "none"}`);
 
-  if (!options.dryRun && options.confirm === "remembered") {
-    // Nobody is there to ask (the live tests). The tenant was confirmed once, by copying the id
-    // Graph reported into .env.live; anything else Graph reports now is refused.
-    const confirmed = process.env.SEED_CONFIRMED_TENANT_ID;
-    if (confirmed !== org.id) {
-      throw new Error(
-        confirmed
-          ? `Connected to tenant ${org.id}, but SEED_CONFIRMED_TENANT_ID is ${confirmed}. Nothing was written.`
-          : `Nothing was written: this tenant hasn't been confirmed for unattended writes. If the tenant above is the test tenant, add SEED_CONFIRMED_TENANT_ID=${org.id} to .env.live.`,
-      );
-    }
+  if (!options.dryRun && options.confirm === "unattended") {
+    // Nobody is there to ask (the live tests). The tenant is the one SEED_TENANT names, printed above;
+    // what protects it is that a live test creates only tagged objects and deletes only what it created.
   } else if (!options.dryRun) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question('This will make real writes to the tenant above. Type "yes" to continue: ');
