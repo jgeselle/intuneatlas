@@ -1,85 +1,24 @@
 name: Release
 
-# Push a version tag (e.g. `v0.1.0`) to trigger — builds standalone Windows
-# and Linux executables end to end and attaches both to a GitHub Release.
+# Push a version tag (e.g. `v0.7.0`) to trigger. Builds the Windows and Linux
+# downloads and puts both, with the commits since the last release as the
+# notes (scripts/version.mjs), into a DRAFT GitHub Release. Nobody sees a draft, and "latest" still
+# means the release before it, until the draft is published by hand on the
+# Releases page — so the installers (which download from "latest") can never
+# meet a release that is still being built.
 #
-# The Windows job only runs on a real Windows runner because the SEA
-# packaging step (scripts/build-sea.mjs) patches a real Windows node.exe
-# binary — that can't be done from Linux. Both jobs' output have been
-# verified for real: the Linux binary in this repo's own dev sandbox, and
-# the Windows one via install.ps1 on real Windows hardware.
+# Publishing the draft is also what pushes the container image (container.yml).
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  packages: write
+  contents: read
 
 jobs:
-  build-windows-exe:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22.15.0"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build (TypeScript + web UI)
-        run: npm run build
-
-      - name: Package the standalone exe
-        run: npm run package
-
-      # build/intuneatlas.exe ships unsigned, deliberately — this is an
-      # unmonetized solo project, and a code-signing cert is a recurring
-      # cost that buys publisher-reputation trust, which the build
-      # provenance + SBOM attestations below establish more specifically
-      # anyway (see the README's Trust model section). Windows will show a
-      # SmartScreen warning on first run as a result — a real UX cost, not
-      # a security gap.
-
-      - name: Assemble the release folder
-        shell: pwsh
-        run: |
-          $dest = "release/intuneatlas"
-          New-Item -ItemType Directory -Force -Path $dest | Out-Null
-          Copy-Item build/intuneatlas.exe $dest/
-          Copy-Item -Recurse web/dist $dest/web/dist
-          Copy-Item -Recurse baselines $dest/baselines
-          Compress-Archive -Path $dest -DestinationPath "release/intuneatlas-windows.zip"
-
-      # Cross-platform npm command; running it under bash avoids pwsh's
-      # UTF-16 default for `>` redirection on Windows runners.
-      - name: Generate SBOM
-        shell: bash
-        run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
-
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: release/intuneatlas-windows.zip
-
-      - name: Attest SBOM
-        uses: actions/attest-sbom@v4
-        with:
-          subject-path: release/intuneatlas-windows.zip
-          sbom-path: sbom.cdx.json
-
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/intuneatlas-windows.zip
-          generate_release_notes: true
-
-  build-linux-exe:
+  # Before anything is built: the tag is the version the source states, in every place.
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,79 +27,63 @@ jobs:
         with:
           node-version: "22.15.0"
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build (TypeScript + web UI)
-        run: npm run build
-
-      - name: Package the standalone binary
-        run: npm run package
-
-      - name: Assemble the release folder
+      - name: The tag matches the version everywhere
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          dest="release/intuneatlas"
-          mkdir -p "$dest/web"
-          cp build/intuneatlas "$dest/"
-          chmod +x "$dest/intuneatlas"
-          cp -r web/dist "$dest/web/dist"
-          cp -r baselines "$dest/baselines"
-          tar -czf release/intuneatlas-linux.tar.gz -C release intuneatlas
+          version="$(node scripts/version.mjs check)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG, but the source says $version. Run 'npm run bump -- ${TAG#v}', commit, and tag that commit."
+            exit 1
+          fi
 
-      - name: Generate SBOM
-        run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
+  build:
+    needs: check
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build.yml
 
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: release/intuneatlas-linux.tar.gz
-
-      - name: Attest SBOM
-        uses: actions/attest-sbom@v4
-        with:
-          subject-path: release/intuneatlas-linux.tar.gz
-          sbom-path: sbom.cdx.json
-
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/intuneatlas-linux.tar.gz
-          generate_release_notes: true
-
-  # The same app as a container image, for hosting the shared web UI (see
-  # Dockerfile and infra/azure). Pushed to this repository's own registry as
-  # ghcr.io/<owner>/intuneatlas, tagged with the version and as `latest`, with
-  # the same build provenance attestation the binaries get.
-  build-container-image:
+  draft:
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          # The whole history and its tags: the notes are the commits since the last release.
+          fetch-depth: 0
 
-      - id: meta
-        uses: docker/metadata-action@v5
+      - uses: actions/setup-node@v4
         with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=raw,value=latest
+          node-version: "22.15.0"
 
-      - id: push
-        uses: docker/build-push-action@v6
+      - uses: actions/download-artifact@v4
         with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          path: downloads
+          merge-multiple: true
 
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.push.outputs.digest }}
-          push-to-registry: true
+      - name: Create the draft release
+        run: |
+          version="${TAG#v}"
+          node scripts/version.mjs notes "$TAG" > notes.md
+          # A rerun replaces a draft; a release that is already published is left alone.
+          if state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "$state" != "true" ]; then
+              echo "::error::$TAG is already published. Bump the version to release again."
+              exit 1
+            fi
+            gh release delete "$TAG" --yes
+          fi
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" --draft --verify-tag $prerelease \
+            --title "IntuneAtlas $TAG" --notes-file notes.md \
+            downloads/intuneatlas-windows.zip downloads/intuneatlas-linux.tar.gz
+          echo "Draft release $TAG is ready: check it and publish it at https://github.com/$GH_REPO/releases" >> "$GITHUB_STEP_SUMMARY"

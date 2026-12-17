@@ -1,0 +1,168 @@
+name: Build
+
+# The standalone Windows and Linux downloads, built and attested, and handed
+# back as workflow artifacts. Publishing them is the caller's business: a
+# stable release (release.yml) or the nightly (nightly.yml). Never runs on
+# its own.
+#
+# The Windows job only runs on a real Windows runner because the SEA
+# packaging step (scripts/build-sea.mjs) patches a real Windows node.exe
+# binary — that can't be done from Linux. Both jobs' output have been
+# verified for real: the Linux binary in this repo's own dev sandbox, and
+# the Windows one via install.ps1 on real Windows hardware.
+on:
+  workflow_call:
+    inputs:
+      # What the binaries report as their version, when it isn't the one in
+      # the source — a nightly's. Empty: the version as committed.
+      version:
+        type: string
+        default: ""
+      # The commit to build. Empty: the one the caller runs on.
+      ref:
+        type: string
+        default: ""
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set the build's version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/version.mjs set "$VERSION" --build
+
+      - name: Build (TypeScript + web UI)
+        run: npm run build
+
+      - name: Package the standalone exe
+        run: npm run package
+
+      # build/intuneatlas.exe ships unsigned, deliberately — this is an
+      # unmonetized solo project, and a code-signing cert is a recurring
+      # cost that buys publisher-reputation trust, which the build
+      # provenance + SBOM attestations below establish more specifically
+      # anyway (see the README's Trust model section). Windows will show a
+      # SmartScreen warning on first run as a result — a real UX cost, not
+      # a security gap.
+
+      - name: Assemble the release folder
+        shell: pwsh
+        run: |
+          $dest = "release/intuneatlas"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Copy-Item build/intuneatlas.exe $dest/
+          Copy-Item -Recurse web/dist $dest/web/dist
+          Copy-Item -Recurse baselines $dest/baselines
+          Compress-Archive -Path $dest -DestinationPath "release/intuneatlas-windows.zip"
+
+      # Cross-platform npm command; running it under bash avoids pwsh's
+      # UTF-16 default for `>` redirection on Windows runners.
+      - name: Generate SBOM
+        shell: bash
+        run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/intuneatlas-windows.zip
+
+      - name: Attest SBOM
+        uses: actions/attest-sbom@v4
+        with:
+          subject-path: release/intuneatlas-windows.zip
+          sbom-path: sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intuneatlas-windows
+          path: release/intuneatlas-windows.zip
+          if-no-files-found: error
+          # Already a zip; and the bytes must stay the ones that were attested.
+          compression-level: 0
+
+  linux:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.15.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Set the build's version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/version.mjs set "$VERSION" --build
+
+      - name: Build (TypeScript + web UI)
+        run: npm run build
+
+      - name: Package the standalone binary
+        run: npm run package
+
+      - name: Assemble the release folder
+        run: |
+          dest="release/intuneatlas"
+          mkdir -p "$dest/web"
+          cp build/intuneatlas "$dest/"
+          chmod +x "$dest/intuneatlas"
+          cp -r web/dist "$dest/web/dist"
+          cp -r baselines "$dest/baselines"
+          tar -czf release/intuneatlas-linux.tar.gz -C release intuneatlas
+
+      # The binary that is about to be published says the version it was built as.
+      - name: The binary reports its version
+        run: |
+          expected="$(node scripts/version.mjs)"
+          reported="$(release/intuneatlas/intuneatlas --version)"
+          echo "built as $expected, reports $reported"
+          test "$reported" = "$expected"
+
+      - name: Generate SBOM
+        run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release/intuneatlas-linux.tar.gz
+
+      - name: Attest SBOM
+        uses: actions/attest-sbom@v4
+        with:
+          subject-path: release/intuneatlas-linux.tar.gz
+          sbom-path: sbom.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intuneatlas-linux
+          path: release/intuneatlas-linux.tar.gz
+          if-no-files-found: error
+          compression-level: 0
