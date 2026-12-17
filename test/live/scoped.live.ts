@@ -125,7 +125,9 @@ test("live scoped push: with their own sign-in they change a Berlin policy; a Mu
   const change = { definitionId: seeded.cameraDefinitionId!, schemas: camera.schemas };
 
   // A Berlin policy assigned to no one: Intune also checks the groups a policy is assigned to against the
-  // role's scope groups, and refuses the assigned one whatever is sent ("Scope Group violation", confirmed live).
+  // role's scope groups, and this role's are "all devices and users", which a group isn't part of — so the
+  // assigned one is refused ("Scope Group violation"). Confirmed live: with that group as the role's scope
+  // group the same change is accepted, some minutes after the role is changed.
   const berlinPolicy = await client.get<{ settings: Array<{ settingInstance: Record<string, unknown> }> }>(`/deviceManagement/configurationPolicies/${seeded.policies.berlin}?$expand=settings`, GRAPH_BETA_BASE);
   unassigned = (await createConfigurationPolicy(client, { name: "scoped Berlin unassigned", platforms: "windows10", settings: [berlinPolicy.settings[0]!.settingInstance], roleScopeTagIds: [seeded.tagId!] })).id;
   await scanUntil((r) => (valueIn(r, unassigned!) ? undefined : "the unassigned Berlin policy isn't in the scan yet"));
