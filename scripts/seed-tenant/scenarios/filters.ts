@@ -11,7 +11,8 @@ import type { SeedClient } from "../client.js";
 import { assignPolicy, createAssignmentFilter, createConfigurationPolicy, createTestGroup, type CreatedFilter, type CreatedGroup } from "../objects.js";
 import { choiceSettingInstance, findFirstSimpleOrChoice, isChoice } from "../settingsCatalog.js";
 
-const KEYWORDS = ["Camera", "Bluetooth", "Cortana"];
+// Full names: "Bluetooth" alone finds a Chrome setting first, whose options need dependent settings (confirmed live).
+const KEYWORDS = ["Allow Camera", "Allow Bluetooth", "Allow Cortana"];
 
 /** What the scenario created, so a caller can check a scan against it and remove exactly this again. */
 export interface SeededFilters {
@@ -26,6 +27,8 @@ export async function seedFilters(client: SeedClient, created: SeededFilters = {
   for (const keyword of KEYWORDS) {
     const definition = await findFirstSimpleOrChoice(client, keyword, "windows10");
     if (!isChoice(definition) || (definition.options?.length ?? 0) < 2) throw new Error(`"${keyword}" resolved to a setting without two choice options.`);
+    // Checked here, before anything exists in the tenant: Graph refuses such an option without its dependent settings.
+    if (definition.options!.slice(0, 2).some((o) => o.dependedOnBy?.some((d) => d.required))) throw new Error(`"${keyword}" resolved to "${definition.displayName}", whose options need dependent settings.`);
     if (definitions.some((d) => d.id === definition.id)) throw new Error(`"${keyword}" resolved to a setting another keyword already took.`);
     definitions.push(definition);
   }

@@ -54,13 +54,31 @@ export async function scanUntil(ready: (report: ScanReport) => string | undefine
   throw new Error(`The tenant never showed what was written: ${missing}`);
 }
 
-/** Deletes, reporting what couldn't be deleted instead of hiding a failed test behind a failed cleanup. */
-export async function remove(client: SeedClient, paths: Array<{ path: string; base?: string }>): Promise<void> {
-  for (const { path, base } of paths) {
-    try {
-      await client.del(path, base);
-    } catch (err) {
-      console.error(`LEFT BEHIND in the test tenant: ${path}\n  ${err instanceof Error ? err.message.split("\n")[0] : err}`);
+/**
+ * Deletes, in the order given, and says what couldn't be deleted instead of
+ * hiding a failed test behind a failed cleanup. Graph needs a moment before
+ * it lets go: a filter counts as in use for some seconds after the policy
+ * assigned through it is deleted (400), and a group created seconds ago
+ * may not be found yet (404) — both confirmed live — so a refusal is
+ * tried again for a while before it is believed.
+ */
+export async function remove(client: SeedClient, paths: Array<{ path: string; base?: string }>, attempts = 8, waitMs = 10_000): Promise<void> {
+  let left = paths;
+  let errors = new Map<string, string>();
+  for (let i = 0; i < attempts && left.length > 0; i++) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const refused: typeof paths = [];
+    errors = new Map();
+    for (const item of left) {
+      try {
+        await client.del(item.path, item.base);
+      } catch (err) {
+        refused.push(item);
+        errors.set(item.path, err instanceof Error ? err.message.split("\n")[0]! : String(err));
+      }
     }
+    left = refused;
   }
+  for (const { path } of left) console.error(`LEFT BEHIND in the test tenant: ${path}\n  ${errors.get(path)}`);
+  if (left.length > 0) throw new Error(`${left.length} test ${left.length === 1 ? "object was" : "objects were"} left behind in the test tenant.`);
 }
