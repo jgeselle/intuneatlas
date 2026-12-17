@@ -30,6 +30,15 @@ export function writeClient(): Promise<SeedClient> {
   return createSeedClient({ dryRun: false, confirm: "unattended" });
 }
 
+/**
+ * A token that may write Intune configuration, for handing to the product's own push code. The
+ * product pushes with the signed-in person's delegated token; here it is the seeder app's, with
+ * the same permission as an application. Graph takes the same requests either way.
+ */
+export function writeToken(): Promise<string> {
+  return createClientCredentialsAuth({ tenantId: env("SEED_TENANT"), clientId: env("SEED_CLIENT_ID"), clientSecret: env("SEED_CLIENT_SECRET") }).getToken();
+}
+
 /** A scan of the test tenant with the read-only app, exactly as `intuneatlas scan` builds it. */
 export async function scan(): Promise<ScanReport> {
   const tenant = env("SEED_TENANT");
