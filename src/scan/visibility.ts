@@ -2,7 +2,7 @@ import { GRAPH_BETA_BASE } from "../config.js";
 import { graphGet, graphGetAll } from "../graph.js";
 import { TENANT_COMPLIANCE_POLICY_ID } from "./compliancePolicies.js";
 import { summarizeSources } from "./index.js";
-import type { SettingIndexEntry } from "./types.js";
+import type { AssignmentTarget, GroupDirectory, SettingIndexEntry } from "./types.js";
 import { graphAnswered } from "../graphError.js";
 
 /**
@@ -54,8 +54,10 @@ function deniedOrMissing(err: unknown): boolean {
 
 interface Restrictable {
   settings: SettingIndexEntry[];
-  compliancePolicies?: Array<{ id: string }>;
-  enrollmentConfigurations?: Array<{ id: string }>;
+  compliancePolicies?: Array<{ id: string; targets?: AssignmentTarget[] }>;
+  enrollmentConfigurations?: Array<{ id: string; targets?: AssignmentTarget[] }>;
+  /** Names and nesting of groups, and the assignment filters — kept only for what the viewer's policies are assigned to. */
+  groups?: GroupDirectory;
   changes?: Record<string, { policyId?: string }>;
   /** When each policy was last seen (see scan/merge.ts) — kept only for the policies the viewer may see. */
   policies?: Record<string, unknown>;
@@ -71,7 +73,8 @@ interface Restrictable {
  * they can't see isn't theirs to know about, and would give it away. A
  * setting none of whose policies they can see is gone; changes staged on
  * such policies too. A change for a new policy has no policy yet and
- * stays.
+ * stays. Groups and assignment filters are named only where one of their
+ * policies is assigned to them.
  */
 export function restrictToPolicies<T extends Restrictable>(report: T, visible: VisiblePolicies, groups?: Parameters<typeof summarizeSources>[1]): T {
   const settings: SettingIndexEntry[] = [];
@@ -90,11 +93,15 @@ export function restrictToPolicies<T extends Restrictable>(report: T, visible: V
   const changes = report.changes
     ? Object.fromEntries(Object.entries(report.changes).filter(([, c]) => !c.policyId || visible.has(c.policyId)))
     : undefined;
+  const compliancePolicies = report.compliancePolicies?.filter((p) => visible.has(p.id));
+  const enrollmentConfigurations = report.enrollmentConfigurations?.filter((p) => visible.has(p.id));
+  const assigned = [...settings.flatMap((e) => e.sources), ...(compliancePolicies ?? []), ...(enrollmentConfigurations ?? [])].flatMap((p) => p.targets ?? []);
   return {
     ...report,
     settings,
-    ...(report.compliancePolicies ? { compliancePolicies: report.compliancePolicies.filter((p) => visible.has(p.id)) } : {}),
-    ...(report.enrollmentConfigurations ? { enrollmentConfigurations: report.enrollmentConfigurations.filter((p) => visible.has(p.id)) } : {}),
+    ...(compliancePolicies ? { compliancePolicies } : {}),
+    ...(enrollmentConfigurations ? { enrollmentConfigurations } : {}),
+    ...(report.groups ? { groups: directoryFor(report.groups, assigned) } : {}),
     ...(changes ? { changes } : {}),
     ...(report.policies ? { policies: Object.fromEntries(Object.entries(report.policies).filter(([id]) => visible.has(id))) } : {}),
     // Policy counts are left as the scan made them unless something was taken out; then they're
@@ -103,6 +110,25 @@ export function restrictToPolicies<T extends Restrictable>(report: T, visible: V
     ...(removed && report.legacyPolicyCount !== undefined ? { legacyPolicyCount: countOf("legacy", settings, visible) } : {}),
     ...(report.settingCount !== undefined ? { settingCount: settings.length } : {}),
     ...(report.conflictCount !== undefined ? { conflictCount: settings.filter((e) => e.conflict).length } : {}),
+  };
+}
+
+/**
+ * The directory as far as these assignments go: the groups they name and
+ * the groups inside those (a policy for a parent reaches them, and they can
+ * be picked to look at), and the filters they use. Nothing else's name,
+ * nesting or rule.
+ */
+function directoryFor(groups: GroupDirectory, assigned: AssignmentTarget[]): GroupDirectory {
+  const named = new Set(assigned.flatMap((t) => (t.kind === "group" ? [t.groupId] : [])));
+  const known = new Set([...named].flatMap((id) => [id, ...(groups.contains[id] ?? [])]));
+  const used = new Set(assigned.flatMap((t) => (t.filter ? [t.filter.id] : [])));
+  const only = <T>(record: Record<string, T>, keep: Set<string>) => Object.fromEntries(Object.entries(record).filter(([id]) => keep.has(id)));
+  return {
+    available: groups.available,
+    names: only(groups.names, known),
+    contains: only(groups.contains, named),
+    ...(groups.filters ? { filters: only(groups.filters, used) } : {}),
   };
 }
 

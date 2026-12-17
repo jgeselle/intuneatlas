@@ -86,3 +86,29 @@ test("restrictToPolicies: someone who sees everything gets the report exactly as
   const narrowed = restrictToPolicies(report, new Map([["a", "catalog"], ["b", "catalog"]] as const));
   assert.deepEqual(narrowed, report);
 });
+
+test("restrictToPolicies: groups and assignment filters are named only where the viewer's policies are assigned", () => {
+  const seattle: SettingIndexSource = { ...source("seattle", "Block"), targets: [{ kind: "group", groupId: "g-seattle", excluded: false, filtered: true, filter: { id: "f-dell", mode: "include" } }] };
+  const hq: SettingIndexSource = { ...source("hq", "Allow"), targets: [{ kind: "group", groupId: "g-hq", excluded: false, filtered: true, filter: { id: "f-exec", mode: "include" } }] };
+  const report = {
+    settings: [entry("camera::windows10", [seattle, hq])],
+    compliancePolicies: [{ id: "comp-seattle", targets: [{ kind: "group" as const, groupId: "g-seattle-phones", excluded: true }] }],
+    groups: {
+      available: true,
+      names: { "g-seattle": "Seattle", "g-seattle-kiosks": "Seattle kiosks", "g-seattle-phones": "Seattle phones", "g-hq": "Headquarters", "g-board": "Board members" },
+      contains: { "g-seattle": ["g-seattle-kiosks"], "g-hq": ["g-board"] },
+      filters: { "f-dell": { name: "Dell devices", rule: '(device.manufacturer -eq "Dell Inc.")' }, "f-exec": { name: "Executive laptops", rule: '(device.deviceName -startsWith "EXEC-")' } },
+    },
+  };
+  const narrowed = restrictToPolicies(report, new Map([["seattle", "catalog"], ["comp-seattle", "compliance"]] as const), report.groups);
+  assert.deepEqual(narrowed.groups, {
+    available: true,
+    names: { "g-seattle": "Seattle", "g-seattle-kiosks": "Seattle kiosks", "g-seattle-phones": "Seattle phones" },
+    contains: { "g-seattle": ["g-seattle-kiosks"] },
+    filters: { "f-dell": { name: "Dell devices", rule: '(device.manufacturer -eq "Dell Inc.")' } },
+  });
+  assert.doesNotMatch(JSON.stringify(narrowed), /Headquarters|Board members|Executive|EXEC-|g-hq|f-exec/);
+
+  const everything = restrictToPolicies(report, new Map([["seattle", "catalog"], ["hq", "catalog"], ["comp-seattle", "compliance"]] as const), report.groups);
+  assert.deepEqual(everything.groups, report.groups);
+});
