@@ -175,6 +175,25 @@
         </div>
 
         <p>Either one puts <code>intuneatlas</code> on your PATH. See the <a href="/docs/cli.html">CLI reference</a> for every command it adds.</p>
+
+        <h3>Nightly builds</h3>
+        <p>
+          The installers take the latest stable release. There is also a nightly build:
+          what is on <code>main</code>, built once a day, with changes that aren't in a
+          release yet and less testing behind it. To install it, set
+          <code>INTUNEATLAS_CHANNEL</code> to <code>nightly</code> first. Running the
+          installer again without it goes back to the stable release.
+        </p>
+
+        <div class="cmd-label">Windows</div>
+        <div class="cmd">
+          <code><span class="p">$</span> $env:INTUNEATLAS_CHANNEL = "nightly"; irm https://intuneatlas.com/install.ps1 | iex</code>
+        </div>
+
+        <div class="cmd-label">Linux</div>
+        <div class="cmd">
+          <code><span class="p">$</span> curl -fsSL https://intuneatlas.com/install.sh | INTUNEATLAS_CHANNEL=nightly bash</code>
+        </div>
       </section>
 
       <section id="register-app">
