@@ -1,0 +1,46 @@
+# Routine dependency updates, once a month. Security fixes don't wait for
+# this: they arrive on their own through Dependabot security updates
+# (repository settings), whenever an advisory is published.
+#
+# Minor and patch updates come as one pull request per ecosystem; a major
+# version comes alone, since it is the kind that needs a look. Commits are
+# prefixed "build:", so they stay out of the release notes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # The web UI has its own lockfile.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build
