@@ -12,7 +12,7 @@
 # Everything it keeps — scans, notes, staged changes, baselines — lives under
 # /data. Mount a volume there or it is gone with the container.
 
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -21,7 +21,7 @@ COPY src ./src
 COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 # HOME is where the app keeps its state (~/.intuneatlas); pointing it at the
 # volume is all it takes. INTUNEATLAS_HOST makes it listen beyond loopback,
 # which is the point of a container.
