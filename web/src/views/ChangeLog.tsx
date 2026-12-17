@@ -139,15 +139,25 @@ interface ChangeCardProps {
   viewer: Session | null;
   inGroup?: boolean;
   onOpen?: () => void;
+  /** Whether a change is pushed by someone other than who staged it (see the server's storage/pushRule.ts). */
+  secondPerson?: boolean;
 }
 
-function ChangeCard({ change, onUpdateField, onRevert, onPush, viewer, inGroup = false, onOpen }: ChangeCardProps) {
+/** What stands where the push button would, for someone who staged the change themselves and so can't push it. */
+function NeedsSecondPerson() {
+  return <span className="text-xs text-stone-500">Pushed by someone other than who staged it</span>;
+}
+
+function ChangeCard({ change, onUpdateField, onRevert, onPush, viewer, inGroup = false, onOpen, secondPerson = false }: ChangeCardProps) {
   // Only the change's author edits it, or an Intune or Global Administrator. Compared by id
   // (Entra object ID), not display name — names aren't unique or stable.
   const canEdit = allows(viewer, "editChange", change.stagedBy);
   // Anyone signed in may review, their own change too.
   const canReview = mayReview(viewer, change);
-  const canPush = !inGroup && change.ready && onPush && allows(viewer, "push");
+  const mayPush = !inGroup && change.ready && onPush && allows(viewer, "push");
+  // By id, as the server decides it.
+  const own = secondPerson && viewer?.id === change.stagedBy;
+  const canPush = mayPush && !own;
   // The reason as typed, before it's kept — so "Mark reviewed" can appear as soon as there is one.
   const [reason, setReason] = useState(change.reason);
   useEffect(() => setReason(change.reason), [change.reason]);
@@ -223,6 +233,7 @@ function ChangeCard({ change, onUpdateField, onRevert, onPush, viewer, inGroup =
         )}
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {allows(viewer, "revertChange", change.stagedBy) && <RevertButton onRevert={() => onRevert(change.id, change.targetKey)} className="text-xs" />}
+          {mayPush && own && <NeedsSecondPerson />}
           {/* A change to an existing policy is pushed on its own; one of a new policy's settings goes with the policy (see NewPolicyGroup). */}
           {canPush && (
             <PushButton
@@ -260,9 +271,12 @@ interface NewPolicyGroupProps {
   viewer: Session | null;
   openerFor: (change: Change) => (() => void) | undefined;
   scopeTags?: ScopeTagChoices;
+  secondPerson?: boolean;
 }
 
-function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer, openerFor, scopeTags }: NewPolicyGroupProps) {
+function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer, openerFor, scopeTags, secondPerson = false }: NewPolicyGroupProps) {
+  // The policy is pushed whole, so one setting of the viewer's own in it is enough.
+  const own = secondPerson && changes.some((c) => viewer?.id === c.stagedBy);
   // The tags the policy will be created with. They belong to whoever creates it — Intune accepts only that
   // person's — so they are chosen here, at the point of creating, and not stored with what was staged.
   const [chosenTags, setChosenTags] = useState<string[] | null>(null);
@@ -329,7 +343,12 @@ function NewPolicyGroup({ name, changes, onUpdateField, onRevert, onPush, viewer
         ))}
       </ul>
       {/* The policy is created from all of its settings at once, so all of them have to be ready. */}
-      {onPush && allows(viewer, "push") && changes.every((c) => c.ready) && (
+      {onPush && allows(viewer, "push") && changes.every((c) => c.ready) && own && (
+        <div className="flex justify-end">
+          <NeedsSecondPerson />
+        </div>
+      )}
+      {onPush && allows(viewer, "push") && changes.every((c) => c.ready) && !own && (
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           {scopeTags && scopeTags.tags.length > 0 && (
             <div role="group" aria-label="Scope tags" className="mr-auto flex min-w-0 flex-wrap items-center gap-1.5">
@@ -493,9 +512,10 @@ interface ChangeLogProps {
   setQuery?: (text: string) => void;
   /** Names the scan and the pushes since — see lib/historyLog.ts. */
   historyStamp: string;
+  secondPerson?: boolean;
 }
 
-function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, canOpen, query = "", setQuery = () => {}, historyStamp }: ChangeLogProps) {
+function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, canOpen, query = "", setQuery = () => {}, historyStamp, secondPerson = false }: ChangeLogProps) {
   const [filter, setFilter] = useState<Filter>("All");
   // Asked for once there is a new policy this person could create; most tenants answer that there is nothing to choose.
   const [scopeTags, setScopeTags] = useState<ScopeTagChoices | undefined>(undefined);
@@ -631,10 +651,10 @@ function ChangeLog({ changes, onUpdateField, onRevert, onPush, viewer, onOpen, c
           ) : (
             <ul className="space-y-3">
               {newPolicies.map(([name, group]) => (
-                <NewPolicyGroup key={name} name={name} changes={group} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} viewer={viewer} openerFor={(c) => openerFor(settingKeyOf(c))} scopeTags={scopeTags} />
+                <NewPolicyGroup key={name} name={name} changes={group} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} secondPerson={secondPerson} viewer={viewer} openerFor={(c) => openerFor(settingKeyOf(c))} scopeTags={scopeTags} />
               ))}
               {toExisting.map((c) => (
-                <ChangeCard key={c.id} change={c} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} viewer={viewer} onOpen={openerFor(settingKeyOf(c))} />
+                <ChangeCard key={c.id} change={c} onUpdateField={onUpdateField} onRevert={onRevert} onPush={onPush} secondPerson={secondPerson} viewer={viewer} onOpen={openerFor(settingKeyOf(c))} />
               ))}
             </ul>
           )}

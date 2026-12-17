@@ -537,6 +537,7 @@ const report: Report = {
   baselineReleases: {},
   definitionChanges: {},
   scansKept: 10,
+  secondPerson: false,
 };
 
 interface Sent {

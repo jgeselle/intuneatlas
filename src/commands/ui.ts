@@ -45,6 +45,8 @@ export interface UiOptions {
   host?: string;
   /** Where Entra sends the browser back after sign-in, instead of this server's /auth/callback. */
   redirectUri?: string;
+  /** A change is pushed by someone other than who staged it. Off unless asked for. */
+  secondPerson?: boolean;
   /** This build's version, for the UI to show. */
   version?: string;
 }
@@ -55,8 +57,11 @@ export type { ViewerReport };
 export async function runUi(options: UiOptions): Promise<void> {
   // The environment variables are for where there is no command line to speak of — a container:
   // INTUNEATLAS_HOST and INTUNEATLAS_TENANT_ID stand in for --host and --tenant (and
-  // INTUNEATLAS_CLIENT_ID, read by resolveClientId, for --client-id); INTUNEATLAS_PORT moves it off 7878.
+  // INTUNEATLAS_CLIENT_ID, read by resolveClientId, for --client-id); INTUNEATLAS_PORT moves it off 7878;
+  // INTUNEATLAS_SECOND_PERSON=1 stands in for --second-person.
   const host = options.host ?? process.env.INTUNEATLAS_HOST ?? "127.0.0.1";
+  // Decided by whoever runs the instance, not from inside it: a rule against acting alone isn't one its subject can switch off.
+  const secondPerson = options.secondPerson || ["1", "true"].includes((process.env.INTUNEATLAS_SECOND_PERSON ?? "").toLowerCase());
   const redirectUri = checkRedirectUri(options.redirectUri ?? process.env.INTUNEATLAS_REDIRECT_URI);
   // By its id, whether named by id or by domain — or, named by neither, the tenant scanned last.
   // A --report file names its own tenant: the last scan is no stand-in for it.
@@ -95,7 +100,7 @@ export async function runUi(options: UiOptions): Promise<void> {
     ...(Number(process.env.INTUNEATLAS_PORT) > 0 ? { startPort: Number(process.env.INTUNEATLAS_PORT) } : {}),
     session,
     onScanRequest: async (graphToken) => enrichReport(await runViewerTriggeredScan(tenantId, graphToken, baselinePath), tenantId),
-    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report, viewer, tenantId, baselinePath),
+    onEvaluateForViewer: (report, viewer) => evaluateForViewer(report, viewer, tenantId, baselinePath, secondPerson),
     onScopeReport: (report, groupId) => scopeToGroup(report, groupId),
     onHistoryRequest: (settingKey) => getSettingHistory(tenantId, settingKey),
     onRecentHistory: (query) => ({ events: getRecentHistory(tenantId, query), counts: countRecentHistory(tenantId, query) }),
@@ -141,7 +146,7 @@ export async function runUi(options: UiOptions): Promise<void> {
       throw new Error("reason, reviewedBy or policyName is required");
     },
     onRevertChange: (id: number) => revertChange(tenantId, id),
-    onPushChange: (id, writeToken, viewer, report, scopeTagIds) => applyPush(id, writeToken, viewer, report, tenantId, scopeTagIds),
+    onPushChange: (id, writeToken, viewer, report, scopeTagIds) => applyPush(id, writeToken, viewer, report, tenantId, scopeTagIds, secondPerson),
     scopeTagChoices: fetchScopeTagChoices,
     getChangeById: (id: number) => getChangeById(tenantId, id),
   });
@@ -231,6 +236,7 @@ async function evaluateForViewer(
   viewer: ViewerIdentity,
   tenant: string,
   baselinePath: string | undefined,
+  secondPerson: boolean,
 ): Promise<ViewerReport> {
   const baselineRules = await loadBaselines(baselineDirs(tenant, baselinePath));
   const activePacks = getSelectedPacks(viewer.id);
@@ -261,5 +267,6 @@ async function evaluateForViewer(
         : {}),
     ...(baselinePath ? {} : { baselineFolder: userBaselinesDir(tenant) }),
     scansKept: getScansKept(tenant),
+    secondPerson,
   };
 }

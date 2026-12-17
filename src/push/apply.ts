@@ -36,11 +36,14 @@ export async function applyPush<R extends PushableReport>(
   tenant: string,
   /** For a new policy: the scope tags the person creating it chose. Nothing to do with a change to an existing one, which keeps its own. */
   scopeTagIds?: string[],
+  /** Whether this instance asks that a change is pushed by someone other than who staged it (see commands/ui.ts). */
+  secondPerson = false,
 ): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: R }> {
   const change = getChangeById(tenant, id);
   if (!change) throw new PushRefused("This change is no longer staged.");
 
   if (change.targetKind !== "new") {
+    if (secondPerson) notTheirOwn([change], viewer);
     const item = pushable(change, current);
     const remove = isRemoval(change);
     await pushToExistingPolicy(writeToken, { ...item, policyId: change.policyId, from: change.from, ...(remove ? { remove } : {}) });
@@ -56,6 +59,7 @@ export async function applyPush<R extends PushableReport>(
     );
   }
   if (together.some(isRemoval)) throw new PushRefused("A removal can't be part of a policy that doesn't exist yet.");
+  if (secondPerson) notTheirOwn(together, viewer);
   const items = together.map((other) => pushable(other, current));
   const { policyId } = await pushNewPolicy(writeToken, { name: change.policyName, platform: platformOf(change), settings: items, ...(scopeTagIds ? { scopeTagIds } : {}) });
   for (const other of together) close(other, policyId, viewer, tenant);
@@ -84,6 +88,19 @@ function pushable(change: StagedChange, report: PushableReport | null) {
   // A removal has no value to write; the push only needs to know which setting, and what to call it.
   const node = isRemoval(change) ? ({ kind: "unknown", definitionId: definitionIdOf(change), name: change.targetName } as SettingValueNode) : (change.toStructured as SettingValueNode);
   return { definitionId: definitionIdOf(change), node, ...(entry?.schemas ? { schemas: entry.schemas } : {}) };
+}
+
+/**
+ * Where the instance asks for a second person: nothing the viewer staged themselves is pushed by them.
+ * By id, not name. A new policy is pushed whole, so one setting of theirs in it is enough.
+ */
+function notTheirOwn(changes: StagedChange[], viewer: ViewerIdentity): void {
+  if (!changes.some((change) => change.stagedBy === viewer.id)) return;
+  throw new PushRefused(
+    changes.length === 1
+      ? "You staged this change. Here a change is pushed by someone other than who staged it."
+      : `You staged at least one of the settings of "${changes[0].policyName}". Here a change is pushed by someone other than who staged it.`,
+  );
 }
 
 function close(change: StagedChange, policyId: string, viewer: ViewerIdentity, tenant: string): void {

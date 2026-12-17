@@ -28,6 +28,8 @@ export type ViewerReport = HeldReport & {
   visibilityError?: string;
   /** How many of the tenant's scans are kept in full; 0 for all of them (see storage/retention.ts). */
   scansKept: number;
+  /** Whether a change has to be pushed by someone other than who staged it — set where the server is started (see commands/ui.ts). */
+  secondPerson: boolean;
 };
 
 /** What a page is sent: judged for its viewer where the server was given a way to judge, the held report as it is otherwise. */

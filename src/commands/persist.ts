@@ -7,6 +7,7 @@ export interface PersistOptions {
   clientId?: string;
   host?: string;
   baseline?: string;
+  secondPerson?: boolean;
 }
 
 // Fixed for now — one persisted instance per machine. Same name doubles as
@@ -27,6 +28,7 @@ function uiArgs(options: PersistOptions): string[] {
   const args = ["ui", "--host", options.host ?? "0.0.0.0", "--tenant", options.tenant];
   if (options.clientId) args.push("--client-id", options.clientId);
   if (options.baseline) args.push("--baseline", options.baseline);
+  if (options.secondPerson) args.push("--second-person");
   return args;
 }
 

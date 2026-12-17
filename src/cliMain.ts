@@ -157,6 +157,7 @@ program
     "--redirect-uri <url>",
     "Where Entra sends you back after sign-in, if your app registration can't have http://localhost:7878/auth/callback — e.g. http://localhost:7878 matches a registered http://localhost. Open the app at that same address.",
   )
+  .option("--second-person", "A staged change can only be pushed by someone other than who staged it. For an instance a team shares.", false)
   .option(
     "--persist",
     "Register this exact command to run in the background, starting at boot and restarting on failure (Windows: Scheduled Task as SYSTEM; Linux: systemd service as root). Requires --tenant, --client-id, and an elevated/root shell — the background service can't prompt for either at boot, or read the client ID saved for your own interactive login.",
@@ -172,6 +173,7 @@ program
           clientId: opts.clientId,
           host: opts.host,
           baseline: opts.baseline,
+          secondPerson: opts.secondPerson,
         });
       }
       return runUi({
@@ -181,6 +183,7 @@ program
         baseline: opts.baseline,
         host: opts.host,
         redirectUri: opts.redirectUri,
+        secondPerson: opts.secondPerson,
         version: program.version(),
       });
     }),

@@ -87,8 +87,8 @@ const policies: RawSimplePolicy[] = [{ id: "e1", name: "Windows enrollment", pla
 const nothing = () => {};
 const yes = async () => true;
 
-const changeLog = (viewer: Session | null) =>
-  renderToString(<ChangeLog changes={changes} onUpdateField={async () => {}} onRevert={nothing} onPush={async () => undefined} viewer={viewer} historyStamp="render-test" />);
+const changeLog = (viewer: Session | null, secondPerson = false) =>
+  renderToString(<ChangeLog changes={changes} onUpdateField={async () => {}} onRevert={nothing} onPush={async () => undefined} viewer={viewer} historyStamp="render-test" secondPerson={secondPerson} />);
 const drawer = (viewer: Session | null, policiesSeen?: Record<string, { seenAt: string }>) =>
   renderToString(
     <SettingDrawer
@@ -175,6 +175,12 @@ test("the changes page offers pushing and reviewing to anyone, and reverting som
   assert.match(member, /Push to tenant/, "Intune decides whether the push goes through");
   assert.match(member, /Mark reviewed/);
   assert.doesNotMatch(member, /Revert/);
+  // Where a second person is asked for: whoever staged the change is told so in place of the button; anyone else pushes.
+  assert.match(changeLog(as("member"), true), /Push to tenant/);
+  const own = changeLog(as("member", "someone-else"), true);
+  assert.doesNotMatch(own, /Push to tenant/);
+  assert.match(own, /Pushed by someone other than who staged it/);
+  assert.doesNotMatch(changeLog(as("member", "someone-else")), /Pushed by someone other than who staged it/);
   // Nobody signed in (the UI under vite dev): the changes still show, with nothing to do to them.
   const nobody = changeLog(null);
   assert.match(nobody, /Required by policy/);

@@ -95,6 +95,60 @@ test("applyPush: writes the change, records who and why in the setting's history
   assert.deepEqual([setting.values, setting.sources[0].value, setting.sources[0].structured], [["14"], "14", lengthNode(14)]);
 });
 
+test("applyPush: where a second person is asked for, a change isn't pushed by who staged it — by id, and only where asked", async (t) => {
+  const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 8 });
+  const stage = (tenant: string) => {
+    const staged = stageChange(
+      tenant,
+      { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "r", from: "8", to: "14", toStructured: lengthNode(14), reason: "Baseline asks for 14." },
+      "oid-sam",
+      "Sam Okafor",
+    );
+    updateReviewer(tenant, staged.id, "Sam Okafor");
+    return staged;
+  };
+  const sam: ViewerIdentity = { id: "oid-sam", name: "Sam Okafor", email: "sam@x.com", role: "member" };
+  // Someone else with the same name is someone else.
+  const namesake: ViewerIdentity = { ...sam, id: "oid-other-sam" };
+
+  const staged = stage("fabrikam");
+  await assert.rejects(applyPush(staged.id, "write-token", sam, reportWith(8), "fabrikam", undefined, true), (err: Error) => err instanceof PushRefused && /someone other than who staged it/.test(err.message));
+  assert.deepEqual(writes, [], "nothing written");
+  assert.equal(Object.keys(getAllChanges("fabrikam")).length, 1, "still staged");
+
+  await applyPush(staged.id, "write-token", namesake, reportWith(8), "fabrikam", undefined, true);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(getAllChanges("fabrikam"), {});
+
+  // Not asked for, as on any instance started without it: whoever staged it pushes it.
+  const again = stage("fabrikam");
+  await applyPush(again.id, "write-token", sam, reportWith(8), "fabrikam");
+  assert.equal(writes.length, 2);
+});
+
+test("applyPush: where a second person is asked for, a new policy isn't created by anyone who staged one of its settings", async (t) => {
+  const writes = fakeTenant(t, {});
+  const stage = (key: string, by: string) => {
+    const staged = stageChange(
+      "tailspin",
+      { targetKey: `${key}::windows10::new::Fresh`, targetName: key, settingKey: `${key}::windows10`, policyId: "", policyName: "Fresh", targetKind: "new", ruleId: "r", from: "", to: "14", toStructured: lengthNode(14), reason: "Wanted." },
+      by,
+      by,
+    );
+    updateReviewer("tailspin", staged.id, "Someone");
+    return staged;
+  };
+  const first = stage(LEN, "oid-sam");
+  stage("compliance.windows10.passwordMinimumCharacterSetCount", "oid-kim");
+  const viewer = (id: string): ViewerIdentity => ({ id, name: id, email: id + "@x.com", role: "member" });
+
+  for (const id of ["oid-sam", "oid-kim"]) {
+    await assert.rejects(applyPush(first.id, "write-token", viewer(id), null, "tailspin", undefined, true), (err: Error) => err instanceof PushRefused && /at least one of the settings of "Fresh"/.test(err.message));
+  }
+  assert.deepEqual(writes, []);
+  assert.equal(Object.keys(getAllChanges("tailspin")).length, 2);
+});
+
 test("applyPush: when the tenant refuses or the value has moved on, the change stays staged and nothing is recorded", async (t) => {
   const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 10 });
   const staged = stageChange(

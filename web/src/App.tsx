@@ -399,6 +399,8 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
 
   // How many scans are kept — the app's one setting, the same for everyone on the tenant.
   const [scansKept, setScansKept] = useState(initialReport.scansKept);
+  // Whether a change is pushed by someone other than who staged it — set where the server is started, only shown here.
+  const secondPerson = initialReport.secondPerson;
   async function saveScansKept(kept: number): Promise<boolean> {
     try {
       const res = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scansKept: kept }) });
@@ -885,6 +887,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
               onUpdateField={updateChangeField}
               onRevert={revertEntryChange}
               onPush={pushChange}
+              secondPerson={secondPerson}
               viewer={session}
               onOpen={(key) => setOpen({ type: "setting", key })}
               canOpen={(key) => Boolean(findSetting(key))}
