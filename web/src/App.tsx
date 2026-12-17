@@ -652,7 +652,7 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
           (railCollapsed
             // The collapse is a wide-screen thing only — on a phone this is the top bar, which must not clip the menus hanging from it.
             ? "lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:overflow-hidden " +
-              (railWide ? "lg:w-60 lg:shadow-2xl" : "lg:w-16")
+              (railWide ? "lg:w-60" : "lg:w-16")
             // Not collapsed: still a plain flex sibling of `main`, which
             // stretches it to match main's full height by default — fine
             // normally, but main can now be much taller than the viewport
