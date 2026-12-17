@@ -47,7 +47,7 @@ function DrawerShell({ eyebrow, title, chips, detail, onClose, children }: Drawe
       />
       <div
         className={
-          "relative flex h-full w-full max-w-md flex-col overflow-y-auto overscroll-contain border-l border-stone-200 bg-surface shadow-2xl " +
+          "relative flex h-full w-full max-w-md flex-col overflow-y-auto overscroll-contain border-l border-stone-200 bg-surface " +
           (closing ? "animate-drawer-out" : "animate-drawer-in")
         }
       >
