@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { createSeedClient, loadLiveEnv, type SeedClient } from "../../scripts/seed-tenant/client.js";
 import { createClientCredentialsAuth } from "../../src/auth/clientCredentials.js";
 import { buildReport, type ScanReport } from "../../src/scan/report.js";
+import { knownChange } from "../../src/push/staged.js";
+import assert from "node:assert/strict";
 
 loadLiveEnv();
 // Nothing a scan caches or stores may land in the real ~/.intuneatlas.
@@ -68,6 +70,22 @@ export async function scan(): Promise<ScanReport> {
 }
 
 /**
+ * Every value the scan read with its structure can be staged as it is: the server, which works the
+ * text of a staged value out for itself (src/push/staged.ts), knows every definition and option a
+ * real value names, and reads it as the scan does. Held to on every scan a live test waits for, so
+ * each kind of policy the tests create is checked — a kind this refused could not be edited at all.
+ */
+export function assertStageable(report: ScanReport): void {
+  for (const entry of report.settings) {
+    for (const source of entry.sources) {
+      if (!source.structured || !entry.schemas) continue;
+      const sent = { targetKey: `${entry.key}::policy::${source.policyId}`, targetName: entry.name, settingKey: entry.key, policyId: source.policyId, policyName: source.policyName, ruleId: "manual", from: source.value, to: source.value, toStructured: source.structured };
+      assert.equal(knownChange(sent, report).to, source.value, `"${entry.name}" in "${source.policyName}" reads the same staged as scanned`);
+    }
+  }
+}
+
+/**
  * Scans until `ready` says the report shows what was just written — Graph
  * lists a new policy or assignment some seconds after accepting it — and
  * fails with the last report's shortcomings if it never does.
@@ -78,7 +96,10 @@ export async function scanUntil(ready: (report: ScanReport) => string | undefine
     if (i > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
     const report = await scan();
     const problem = ready(report);
-    if (!problem) return report;
+    if (!problem) {
+      assertStageable(report);
+      return report;
+    }
     missing = problem;
   }
   throw new Error(`The tenant never showed what was written: ${missing}`);
