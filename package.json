@@ -23,9 +23,9 @@
     "typecheck:test": "tsc --noEmit -p test/tsconfig.json"
   },
   "dependencies": {
-    "@azure/identity": "^4.13.1",
-    "@azure/msal-node": "^5.6.0",
-    "@azure/msal-node-extensions": "^5.4.0",
+    "@azure/identity": "^4.14.1",
+    "@azure/msal-node": "^7.2.4",
+    "@azure/msal-node-extensions": "^5.6.4",
     "commander": "^15.0.0",
     "js-yaml": "^5.3.0",
     "open": "^11.0.1"
