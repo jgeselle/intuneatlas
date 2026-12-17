@@ -33,7 +33,7 @@ program
   .description("Flatten every Intune profile into one settings index, matched by the real setting — not just a shared name.")
   // Written by `npm run bump` (scripts/version.mjs), with package.json's — not read
   // from there because the packaged exe doesn't ship package.json alongside it.
-  .version("0.8.0");
+  .version("0.8.1");
 
 function withAuthOptions(command: Command): Command {
   return command
