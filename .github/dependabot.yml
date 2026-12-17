@@ -16,6 +16,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # The types follow the Node the app is built and tested on (22), which is raised by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   # The web UI has its own lockfile.
   - package-ecosystem: npm
@@ -44,3 +48,7 @@ updates:
       interval: monthly
     commit-message:
       prefix: build
+    ignore:
+      # The image runs the Node the binaries are built on (22), which is raised by hand.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
