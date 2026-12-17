@@ -121,7 +121,8 @@ export interface StartServerOptions {
     writeToken: string,
     viewer: ViewerIdentity,
     report: HeldReport | null,
-    scopeTagIds?: string[],
+    /** The scope tags chosen for a new policy, and each change as the page showed it (see push/apply.ts). */
+    asked: { scopeTagIds?: string[]; seen: Record<string, string> },
   ) => Promise<{ closed: Array<{ targetKey: string }>; policyName: string; created: boolean; report?: HeldReport }>;
   /** The scope tags the person behind this token can give a new policy, and which to start from (see push/scopeTags.ts). */
   scopeTagChoices?: (graphToken: string) => Promise<{ tags: Array<{ id: string; name: string }>; preselected: string[] }>;

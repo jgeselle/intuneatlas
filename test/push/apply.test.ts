@@ -112,11 +112,11 @@ test("applyPush: where a second person is asked for, a change isn't pushed by wh
   const namesake: ViewerIdentity = { ...sam, id: "oid-other-sam" };
 
   const staged = stage("fabrikam");
-  await assert.rejects(applyPush(staged.id, "write-token", sam, reportWith(8), "fabrikam", undefined, true), (err: Error) => err instanceof PushRefused && /someone other than who staged it/.test(err.message));
+  await assert.rejects(applyPush(staged.id, "write-token", sam, reportWith(8), "fabrikam", { secondPerson: true }), (err: Error) => err instanceof PushRefused && /someone other than who staged it/.test(err.message));
   assert.deepEqual(writes, [], "nothing written");
   assert.equal(Object.keys(getAllChanges("fabrikam")).length, 1, "still staged");
 
-  await applyPush(staged.id, "write-token", namesake, reportWith(8), "fabrikam", undefined, true);
+  await applyPush(staged.id, "write-token", namesake, reportWith(8), "fabrikam", { secondPerson: true });
   assert.equal(writes.length, 1);
   assert.deepEqual(getAllChanges("fabrikam"), {});
 
@@ -143,10 +143,72 @@ test("applyPush: where a second person is asked for, a new policy isn't created 
   const viewer = (id: string): ViewerIdentity => ({ id, name: id, email: id + "@x.com", role: "member" });
 
   for (const id of ["oid-sam", "oid-kim"]) {
-    await assert.rejects(applyPush(first.id, "write-token", viewer(id), null, "tailspin", undefined, true), (err: Error) => err instanceof PushRefused && /at least one of the settings of "Fresh"/.test(err.message));
+    await assert.rejects(applyPush(first.id, "write-token", viewer(id), null, "tailspin", { secondPerson: true }), (err: Error) => err instanceof PushRefused && /at least one of the settings of "Fresh"/.test(err.message));
   }
   assert.deepEqual(writes, []);
   assert.equal(Object.keys(getAllChanges("tailspin")).length, 2);
+});
+
+test("applyPush: a change whose text isn't what its value reads as is not written — what was reviewed is what is pushed", async (t) => {
+  const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 8 });
+  // As a hand-made request could have stored it before staging held the two together: reads 14, would write 4.
+  const staged = stageChange(
+    "wingtip",
+    { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "r", from: "8", to: "14", toStructured: lengthNode(4), reason: "Baseline asks for 14." },
+    "oid-sam",
+    "Sam Okafor",
+  );
+  updateReviewer("wingtip", staged.id, "Alex Meyer");
+  await assert.rejects(applyPush(staged.id, "write-token", admin, reportWith(8), "wingtip"), (err: Error) => err instanceof PushRefused && /doesn't read as what would be written/.test(err.message));
+  assert.deepEqual(writes, []);
+  assert.equal(Object.keys(getAllChanges("wingtip")).length, 1, "still staged");
+  assert.deepEqual(getSettingHistory("wingtip", `${LEN}::windows10`), [], "and nothing in the history");
+});
+
+test("applyPush: a change edited after the page showed it is not pushed; as the page showed it, it is", async (t) => {
+  const writes = fakeTenant(t, { "@odata.type": WINDOWS, id: "c1", displayName: "Windows compliance", passwordMinimumLength: 8 });
+  const stage = (to: number) =>
+    stageChange(
+      "adatum",
+      { targetKey: `${LEN}::windows10::c1`, targetName: "Minimum password length", settingKey: `${LEN}::windows10`, policyId: "c1", policyName: "Windows compliance", ruleId: "r", from: "8", to: String(to), toStructured: lengthNode(to), reason: "Baseline asks for it." },
+      "oid-sam",
+      "Sam Okafor",
+    );
+  const shown = updateReviewer("adatum", stage(14).id, "Alex Meyer");
+  // Someone stages another value over it and has it reviewed again: the same change by id, another change in fact.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const now = updateReviewer("adatum", stage(4).id, "Kim Lee");
+  assert.equal(now.id, shown.id);
+  assert.notEqual(now.updatedAt, shown.updatedAt);
+
+  const stale = { seen: { [shown.id]: shown.updatedAt } };
+  await assert.rejects(applyPush(shown.id, "write-token", admin, reportWith(8), "adatum", stale), (err: Error) => err instanceof PushRefused && /edited after the page you are pushing from loaded it/.test(err.message));
+  // A page that names nothing it saw has seen nothing.
+  await assert.rejects(applyPush(shown.id, "write-token", admin, reportWith(8), "adatum", { seen: {} }), PushRefused);
+  assert.deepEqual(writes, []);
+
+  await applyPush(now.id, "write-token", admin, reportWith(8), "adatum", { seen: { [now.id]: now.updatedAt } });
+  assert.equal(writes.length, 1);
+});
+
+test("applyPush: a new policy that gained a setting the page didn't show is not created", async (t) => {
+  const writes = fakeTenant(t, {});
+  const stage = (key: string) => {
+    const staged = stageChange(
+      "proseware",
+      { targetKey: `${key}::windows10::new::Fresh`, targetName: key, settingKey: `${key}::windows10`, policyId: "", policyName: "Fresh", targetKind: "new", ruleId: "r", from: "", to: "14", toStructured: lengthNode(14), reason: "Wanted." },
+      "oid-sam",
+      "Sam Okafor",
+    );
+    return updateReviewer("proseware", staged.id, "Alex Meyer");
+  };
+  const first = stage(LEN);
+  stage("compliance.windows10.passwordMinimumCharacterSetCount");
+  await assert.rejects(
+    applyPush(first.id, "write-token", admin, null, "proseware", { seen: { [first.id]: first.updatedAt } }),
+    (err: Error) => err instanceof PushRefused && /settings staged for "Fresh" changed after the page/.test(err.message),
+  );
+  assert.deepEqual(writes, []);
 });
 
 test("applyPush: when the tenant refuses or the value has moved on, the change stays staged and nothing is recorded", async (t) => {

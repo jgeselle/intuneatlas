@@ -147,7 +147,7 @@ export async function runUi(options: UiOptions): Promise<void> {
       throw new Error("reason, reviewedBy or policyName is required");
     },
     onRevertChange: (id: number) => revertChange(tenantId, id),
-    onPushChange: (id, writeToken, viewer, report, scopeTagIds) => applyPush(id, writeToken, viewer, report, tenantId, scopeTagIds, secondPerson),
+    onPushChange: (id, writeToken, viewer, report, asked) => applyPush(id, writeToken, viewer, report, tenantId, { ...asked, secondPerson }),
     scopeTagChoices: fetchScopeTagChoices,
     getChangeById: (id: number) => getChangeById(tenantId, id),
   });

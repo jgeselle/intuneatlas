@@ -217,7 +217,7 @@ export async function startServer(options: StartServerOptions): Promise<{ url: s
       }
 
       if (req.method === "POST" && req.url === "/api/changes") {
-        await handleStageChange(req, res, options.onStageChange, viewer, (change) => setChange(change.targetKey, change));
+        await handleStageChange(req, res, options.onStageChange, viewer, (change) => setChange(change.targetKey, change), () => currentReport);
         return;
       }
 

@@ -589,7 +589,11 @@ function Dashboard({ initialReport, session }: { initialReport: Report; session:
   // pushed — shown where the button is, since a refusal can take a sentence to explain.
   async function pushChange(change: Change, options: { scopeTagIds?: string[] } = {}): Promise<string | undefined> {
     try {
-      const res = await fetch("/api/changes/" + change.id + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options) });
+      // Each change this push writes, as this page shows it: one edited since by someone else isn't pushed unseen.
+      // A new policy is created from every setting staged under its name.
+      const together = change.targetKind === "new" ? Object.values(changes).filter((c) => c.targetKind === "new" && c.policyName === change.policyName) : [change];
+      const seen = Object.fromEntries(together.map((c) => [c.id, c.updatedAt]));
+      const res = await fetch("/api/changes/" + change.id + "/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...options, seen }) });
       const body = (await res.json()) as { closed?: string[]; report?: Report; created?: boolean; policyName?: string } & ApiError;
       if (!res.ok) return body.error || "Couldn't push the change";
       setChanges((current) => {

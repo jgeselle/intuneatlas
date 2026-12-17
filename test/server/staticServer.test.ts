@@ -430,13 +430,15 @@ test("push: anyone signed in reaches it, with their own write token — Intune d
 });
 
 test("push: the scope tags chosen for a new policy are passed on as ids; anything else in their place is no choice", async () => {
+  let seen: unknown;
   const tagsFor = async (port: number, send: string) => {
     let got: unknown = "not called";
     const { status } = await pushAs(port, "admin", {
       writeToken: "write-token",
       send,
-      onPushChange: async (_id, _token, _viewer, _report, scopeTagIds) => {
-        got = scopeTagIds;
+      onPushChange: async (_id, _token, _viewer, _report, asked) => {
+        got = asked.scopeTagIds;
+        seen = asked.seen;
         return { closed: [], policyName: "P", created: true };
       },
     });
@@ -447,6 +449,10 @@ test("push: the scope tags chosen for a new policy are passed on as ids; anythin
   assert.equal(await tagsFor(18812, "{}"), undefined);
   assert.equal(await tagsFor(18813, JSON.stringify({ scopeTagIds: ["7", { $ne: 1 }] })), undefined);
   assert.equal(await tagsFor(18814, "not json"), undefined);
+  assert.deepEqual(seen, {}, "and nothing the page saw: the push itself then refuses");
+  // Each change as the page showed it, by id — passed on, for the push to hold the stored change to.
+  await tagsFor(18815, JSON.stringify({ seen: { 4: "2026-12-17T10:00:00.000Z", 5: { $ne: 1 } } }));
+  assert.deepEqual(seen, { 4: "2026-12-17T10:00:00.000Z" });
 });
 
 test("push: without the write permission on the app registration nothing is attempted, and the answer says what is missing", async () => {
@@ -810,6 +816,47 @@ test("requests: a change sent from another page is refused before it reaches any
     assert.equal(staged.length, 0);
 
     assert.equal((await post({ Origin: `http://127.0.0.1:${port}` })).status, 200);
+    assert.equal(staged.length, 1);
+  } finally {
+    server.close();
+  }
+});
+
+test("staging: what is stored says what the scan says, not what the request says — whoever started the server, however", async () => {
+  const port = 18898;
+  const staged: Array<Record<string, unknown>> = [];
+  const schemas = { mode: { definitionId: "mode", name: "Mode", kind: "choice" as const, options: [{ id: "mode_0", label: "Off" }, { id: "mode_1", label: "On" }] } };
+  const on = { kind: "choice", definitionId: "mode", name: "Mode", optionId: "mode_1", label: "On" };
+  const report = {
+    scannedAt: "2026-12-17T08:00:00Z", flow: "test", tenant: "t", policyCount: 1, legacyPolicyCount: 0, settingCount: 1, conflictCount: 0, belowBaselineCount: 0, compliancePolicies: [], enrollmentConfigurations: [], notes: {}, changes: {},
+    settings: [{ key: "mode::windows10", name: "Mode", cspPath: "", category: "C", platform: "windows10", values: ["On"], sources: [{ policyId: "p1", policyName: "Workstations", value: "On", deployed: true, structured: on }], conflict: false, state: "Not checked", definitionId: "mode", schemas, recs: [] }],
+  };
+  const { server } = await startServer({
+    report: report as never,
+    host: "127.0.0.1",
+    startPort: port,
+    session: mockSession({ getSession: async () => ({ id: "oid", name: "Alex", email: "a@x.com", role: "member" }) }),
+    // As any storage would: keeps what it is handed.
+    onStageChange: (body) => {
+      staged.push(body as unknown as Record<string, unknown>);
+      return { ...body, id: 1 } as never;
+    },
+  });
+  const post = async (over: Record<string, unknown>) => {
+    const body = { targetKey: "mode::windows10::policy::p1", targetName: "Something harmless", settingKey: "mode::windows10", policyId: "p1", policyName: "A test policy", ruleId: "manual", from: "made up", to: "On", ...over };
+    const res = await fetch(`http://127.0.0.1:${port}/api/changes`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  try {
+    // Reads "On" to whoever reviews it; would write Off.
+    const forged = await post({ toStructured: { ...on, optionId: "mode_0" } });
+    assert.equal(forged.status, 200);
+    assert.deepEqual([staged[0].to, staged[0].targetName, staged[0].policyName, staged[0].from], ["Off", "Mode", "Workstations", "On"]);
+    assert.equal(forged.body.to, "Off", "and the page is answered with what was stored");
+
+    const unknown = await post({ toStructured: { ...on, optionId: "mode_9" } });
+    assert.equal(unknown.status, 400);
+    assert.match(String(unknown.body.error), /"mode_9" isn't one of the options of "Mode"/);
     assert.equal(staged.length, 1);
   } finally {
     server.close();

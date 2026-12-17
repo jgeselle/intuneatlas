@@ -689,7 +689,8 @@ test("in the app: a new policy is created with the scope tags chosen for it, sta
   assert.deepEqual(pressed(), ["Berlin:true", "Munich:true"]);
   await click(button(tags()!, "Berlin"));
   await create();
-  assert.deepEqual(pushed, [{ scopeTagIds: ["8"] }]);
+  // With the change as this page shows it, so the server can tell one edited since.
+  assert.deepEqual(pushed, [{ scopeTagIds: ["8"], seen: { 4: "2026-10-14T10:00:00Z" } }]);
   await unmount();
 });
 
@@ -697,7 +698,7 @@ test("in the app: where there are no scope tags to choose, a new policy shows no
   const { pushed, tags, create, unmount } = await openNewPolicy({ tags: [], preselected: [] });
   assert.equal(tags(), null);
   await create();
-  assert.deepEqual(pushed, [{}]);
+  assert.deepEqual(pushed, [{ seen: { 4: "2026-10-14T10:00:00Z" } }]);
   await unmount();
 });
 

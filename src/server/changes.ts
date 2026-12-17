@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { knownChange } from "../push/staged.js";
 import type { ViewerIdentity, WebSessionManager } from "../auth/webSession.js";
 import { can } from "../auth/roles.js";
 import { scopeTagIdsFrom } from "../push/scopeTags.js";
@@ -13,6 +14,7 @@ export async function handleStageChange(
   onStageChange: StartServerOptions["onStageChange"],
   viewer: ViewerIdentity,
   onSaved: (change: StagedChange) => void,
+  getReport: () => HeldReport | null,
 ): Promise<void> {
   if (!onStageChange) {
     res.writeHead(501, { "Content-Type": "application/json" });
@@ -43,11 +45,19 @@ export async function handleStageChange(
       return;
     }
 
-    const change = onStageChange(body, viewer);
+    // Everything people will read about the change is the scan's word, not the request's (see push/staged.ts).
+    // Here and not left to whoever stores it: no way of starting the server can leave it out.
+    const change = onStageChange(knownChange(body, getReport()), viewer);
     onSaved(change);
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(change));
   } catch (err) {
+    // A value the scan can't vouch for (see push/staged.ts) is a refusal with its reason, not a server error.
+    if (err instanceof Error && err.name === "ChangeRefused") {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: err.message }));
+      return;
+    }
     sendApiError(res, err);
   }
 }
@@ -108,11 +118,22 @@ export async function handleUpdateChange(
   }
 }
 
-async function chosenScopeTags(req: IncomingMessage): Promise<string[] | undefined> {
+/**
+ * What a push request says beyond which change: the scope tags chosen for a new policy, and each
+ * change as the page showed it — when it was last edited, by id. A body that isn't what the page
+ * sends is no choice of tags and nothing seen; the push is then refused (see push/apply.ts).
+ */
+async function asked(req: IncomingMessage): Promise<{ scopeTagIds?: string[]; seen: Record<string, string> }> {
   try {
-    return scopeTagIdsFrom((JSON.parse((await readRequestBody(req)) || "{}") as { scopeTagIds?: unknown } | null)?.scopeTagIds);
+    const body = JSON.parse((await readRequestBody(req)) || "{}") as { scopeTagIds?: unknown; seen?: unknown } | null;
+    const scopeTagIds = scopeTagIdsFrom(body?.scopeTagIds);
+    const seen: Record<string, string> = {};
+    if (body?.seen && typeof body.seen === "object") {
+      for (const [id, at] of Object.entries(body.seen)) if (typeof at === "string") seen[id] = at;
+    }
+    return { ...(scopeTagIds ? { scopeTagIds } : {}), seen };
   } catch {
-    return undefined;
+    return { seen: {} };
   }
 }
 
@@ -145,7 +166,7 @@ export async function handlePushChange(
 
   try {
     // The scope tags for a new policy, when the person chose any. A body that isn't what the page sends is no choice.
-    const result = await options.onPushChange(id, writeToken, viewer, getReport(), await chosenScopeTags(req));
+    const result = await options.onPushChange(id, writeToken, viewer, getReport(), await asked(req));
     // The brought-up-to-date report first: it was built from the one that still listed these changes as staged.
     if (result.report !== undefined) setReport(result.report);
     for (const change of result.closed) onClosed(change.targetKey);

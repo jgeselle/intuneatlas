@@ -5,11 +5,25 @@ import type { GroupDirectory, SettingIndexEntry, SettingValueNode } from "../sca
 import { getAllChanges, getChangeById, revertChange, type StagedChange } from "../storage/changes.js";
 import { recordPushedChange } from "../storage/history.js";
 import { pushNewPolicy, pushToExistingPolicy, PushRefused } from "./index.js";
+import { definitionIdOf, settingKeyOf, writtenText, type KnownSettings } from "./staged.js";
 
 /** As much of the report in memory as a push reads and brings up to date. */
-interface PushableReport {
-  settings: SettingIndexEntry[];
+interface PushableReport extends KnownSettings {
   groups?: GroupDirectory;
+}
+
+/** What a push is asked with, beyond which change. */
+export interface PushOptions {
+  /** For a new policy: the scope tags the person creating it chose. Nothing to do with a change to an existing one, which keeps its own. */
+  scopeTagIds?: string[];
+  /** Whether this instance asks that a change is pushed by someone other than who staged it (see commands/ui.ts). */
+  secondPerson?: boolean;
+  /**
+   * Each change as the page the push comes from showed it: when it was last edited, by id. A change
+   * edited since — its value, its reason, its review — is not the one the person looked at, and isn't
+   * pushed; nor is a new policy that has gained a setting. Absent only where there is no page (tests).
+   */
+  seen?: Record<string, string>;
 }
 
 /**
@@ -34,15 +48,13 @@ export async function applyPush<R extends PushableReport>(
   viewer: ViewerIdentity,
   current: R | null,
   tenant: string,
-  /** For a new policy: the scope tags the person creating it chose. Nothing to do with a change to an existing one, which keeps its own. */
-  scopeTagIds?: string[],
-  /** Whether this instance asks that a change is pushed by someone other than who staged it (see commands/ui.ts). */
-  secondPerson = false,
+  { scopeTagIds, secondPerson = false, seen }: PushOptions = {},
 ): Promise<{ closed: StagedChange[]; policyName: string; created: boolean; report?: R }> {
   const change = getChangeById(tenant, id);
   if (!change) throw new PushRefused("This change is no longer staged.");
 
   if (change.targetKind !== "new") {
+    asSeen([change], seen);
     if (secondPerson) notTheirOwn([change], viewer);
     const item = pushable(change, current);
     const remove = isRemoval(change);
@@ -59,6 +71,7 @@ export async function applyPush<R extends PushableReport>(
     );
   }
   if (together.some(isRemoval)) throw new PushRefused("A removal can't be part of a policy that doesn't exist yet.");
+  asSeen(together, seen);
   if (secondPerson) notTheirOwn(together, viewer);
   const items = together.map((other) => pushable(other, current));
   const { policyId } = await pushNewPolicy(writeToken, { name: change.policyName, platform: platformOf(change), settings: items, ...(scopeTagIds ? { scopeTagIds } : {}) });
@@ -73,10 +86,6 @@ export async function applyPush<R extends PushableReport>(
  */
 export const isRemoval = (change: StagedChange) => (change.toStructured as { kind?: string } | undefined)?.kind === "removed";
 
-/** The setting a change is about, by the key it has while a policy sets it — a Missing setting's own key says "uncovered". */
-const settingKeyOf = (change: StagedChange) => (change.settingKey || change.targetKey).replace(/^uncovered::/, "");
-/** A setting's key is its definition id and platform. */
-const definitionIdOf = (change: StagedChange) => settingKeyOf(change).slice(0, settingKeyOf(change).lastIndexOf("::"));
 const platformOf = (change: StagedChange) => settingKeyOf(change).slice(settingKeyOf(change).lastIndexOf("::") + 2);
 
 function pushable(change: StagedChange, report: PushableReport | null) {
@@ -84,10 +93,26 @@ function pushable(change: StagedChange, report: PushableReport | null) {
   if (!change.toStructured) {
     throw new PushRefused(`The staged value of "${change.targetName}" has no structure to write — it was staged as plain text. Stage it again from the setting's panel.`);
   }
+  // What is written is what was shown: the text people reviewed is the structure's own, as the scan reads it (see push/staged.ts).
+  // A change staged before that was held to, or one whose setting Intune has since reworded, is staged again.
+  if (report && writtenText(change, report) !== change.to) {
+    throw new PushRefused(`The staged value of "${change.targetName}" doesn't read as what would be written. Stage it again from the setting's panel.`);
+  }
   const entry = report?.settings.find((e) => e.key === settingKeyOf(change));
   // A removal has no value to write; the push only needs to know which setting, and what to call it.
   const node = isRemoval(change) ? ({ kind: "unknown", definitionId: definitionIdOf(change), name: change.targetName } as SettingValueNode) : (change.toStructured as SettingValueNode);
   return { definitionId: definitionIdOf(change), node, ...(entry?.schemas ? { schemas: entry.schemas } : {}) };
+}
+
+/** Every change about to be written is the one the page showed: none edited since, none the page didn't have. */
+function asSeen(changes: StagedChange[], seen: Record<string, string> | undefined): void {
+  if (!seen) return;
+  if (changes.every((change) => seen[String(change.id)] === change.updatedAt)) return;
+  throw new PushRefused(
+    changes.length === 1
+      ? "This change was edited after the page you are pushing from loaded it. Reload the page and look at it again."
+      : `The settings staged for "${changes[0].policyName}" changed after the page you are pushing from loaded them. Reload the page and look at them again.`,
+  );
 }
 
 /**
