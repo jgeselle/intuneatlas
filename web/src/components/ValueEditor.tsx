@@ -62,15 +62,17 @@ function ChildrenEditor({ declaredIds, nodes, schemas, onChange }: ChildrenEdito
         <div key={child.definitionId}>
           <div className="flex items-start justify-between gap-2">
             <span className="min-w-0 pt-1 text-xs font-medium leading-snug text-stone-600">{child.name}</span>
-            <button
-              type="button"
-              onClick={() => onChange(nodes.filter((_, n) => n !== i))}
-              aria-label={"Remove " + child.name}
-              title="Remove"
-              className={ICON_BUTTON}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            {!known[child.definitionId]?.required && (
+              <button
+                type="button"
+                onClick={() => onChange(nodes.filter((_, n) => n !== i))}
+                aria-label={"Remove " + child.name}
+                title="Remove"
+                className={ICON_BUTTON}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="mt-1">
             <ValueEditor node={child} schemas={schemas} onChange={(next) => onChange(nodes.map((n, idx) => (idx === i ? next : n)))} />
@@ -116,8 +118,12 @@ function ValueEditor({ node, schemas, onChange }: { node: SettingValueNode; sche
           options={[...(selected ? [] : [{ value: node.optionId, label: node.label }]), ...options.map((o) => ({ value: o.id, label: o.label }))]}
           onChange={(optionId) => {
             const option = options.find((o) => o.id === optionId);
-            // Sub-settings belong to the option they were under; a different option starts without any.
-            if (option) onChange({ kind: "choice", definitionId: node.definitionId, name: node.name, optionId: option.id, label: option.label });
+            // Sub-settings belong to the option they were under; a different option starts without any —
+            // but for the ones it can't do without, which start at their defaults.
+            if (option) {
+              const required = (option.childIds ?? []).flatMap((id) => (schemas?.[id]?.required ? [defaultNode(schemas[id])] : []));
+              onChange({ kind: "choice", definitionId: node.definitionId, name: node.name, optionId: option.id, label: option.label, ...(required.length ? { children: required } : {}) });
+            }
           }}
           ariaLabel={node.name || "Value"}
         />

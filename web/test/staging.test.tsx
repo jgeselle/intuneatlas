@@ -354,7 +354,89 @@ test("a policy assigned through a filter names the filter and shows its rule; on
   await unmount();
 });
 
-test("an Administrative Templates setting shows each profile's value and its Group Policy path, and offers an admin no way to change it", async () => {
+const ADMX = "admx:7e0840a0-a002-45fd-b597-2a1db22ceccb";
+const autoplayNode = (state: "enabled" | "disabled", drives?: [value: string, label: string]): SettingValueNode => ({
+  kind: "choice",
+  definitionId: ADMX,
+  name: "Turn off Autoplay",
+  optionId: `${ADMX}#${state}`,
+  label: state === "enabled" ? "Enabled" : "Disabled",
+  ...(drives ? { children: [{ kind: "choice", definitionId: `${ADMX}:p-on`, name: "Turn off Autoplay on", optionId: `${ADMX}:p-on#${drives[0]}`, label: drives[1] }] } : {}),
+});
+/** As the scan shapes it: Enabled or Disabled, and under Enabled a drop-down it can't do without and a number it can. */
+const editableAutoplay: SettingIndexEntry = {
+  key: `${ADMX}::windows10`,
+  definitionId: ADMX,
+  name: "Turn off Autoplay",
+  cspPath: "Computer Configuration > Administrative Templates > Windows Components > AutoPlay Policies",
+  category: "AutoPlay Policies",
+  platform: "windows10",
+  values: ["Enabled\nTurn off Autoplay on: All drives", "Disabled"],
+  conflict: true,
+  state: "Conflict",
+  schemas: {
+    [ADMX]: { definitionId: ADMX, name: "Turn off Autoplay", kind: "choice", options: [{ id: `${ADMX}#enabled`, label: "Enabled", childIds: [`${ADMX}:p-on`, `${ADMX}:p-wait`] }, { id: `${ADMX}#disabled`, label: "Disabled" }] },
+    [`${ADMX}:p-on`]: {
+      definitionId: `${ADMX}:p-on`,
+      name: "Turn off Autoplay on",
+      kind: "choice",
+      required: true,
+      defaultOptionId: `${ADMX}:p-on#181`,
+      options: [{ id: `${ADMX}:p-on#181`, label: "CD-ROM and removable media drives" }, { id: `${ADMX}:p-on#255`, label: "All drives" }],
+    },
+    [`${ADMX}:p-wait`]: { definitionId: `${ADMX}:p-wait`, name: "Seconds", kind: "simple", valueType: "integer", min: 0, max: 600, defaultValue: 30 },
+  },
+  sources: [
+    { policyId: "t1", policyName: "Templates A", value: "Enabled\nTurn off Autoplay on: All drives", structured: autoplayNode("enabled", ["255", "All drives"]), deployed: true },
+    { policyId: "t2", policyName: "Templates B", value: "Disabled", structured: autoplayNode("disabled"), deployed: true },
+  ],
+  recs: [],
+};
+
+test("an Administrative Templates setting is edited as Enabled or Disabled with its options, and a profile's own choice is staged for that profile", async () => {
+  const { container, asked, unmount } = await open({ entry: editableAutoplay });
+  const a = card(container, "Templates A");
+
+  await choose(a, "Turn off Autoplay on", "CD-ROM and removable media drives");
+  await click(button(a, "Stage change"));
+  assert.deepEqual(asked.staged.map((s) => [s.policyId, s.input.toStructured]), [["t1", autoplayNode("enabled", ["181", "CD-ROM and removable media drives"])]]);
+  // The option Enabled can't do without has no way out; the one it can do without is offered to add.
+  assert.equal(buttons(a, "Remove Turn off Autoplay on").length, 0);
+  assert.ok(a.querySelector('[role="combobox"][aria-label="Add a sub-setting"]'));
+  await unmount();
+});
+
+test("enabling a disabled Administrative Templates setting starts it with the option it can't do without, at its default", async () => {
+  const { container, asked, unmount } = await open({ entry: editableAutoplay });
+  const b = card(container, "Templates B");
+
+  await choose(b, "Turn off Autoplay", "Enabled");
+  await click(button(b, "Stage change"));
+  assert.deepEqual(asked.staged.map((s) => [s.policyId, s.input.toStructured]), [["t2", autoplayNode("enabled", ["181", "CD-ROM and removable media drives"])]]);
+  await unmount();
+});
+
+test("disabling an Administrative Templates setting stages it without its options", async () => {
+  const { container, asked, unmount } = await open({ entry: editableAutoplay });
+  const a = card(container, "Templates A");
+  await choose(a, "Turn off Autoplay", "Disabled");
+  await click(button(a, "Stage change"));
+  assert.deepEqual(asked.staged[0]!.input.toStructured, autoplayNode("disabled"));
+  await unmount();
+});
+
+test("in a setting with editable profiles, a profile whose value the scan couldn't shape is shown and not given a text field", async () => {
+  const mixed: SettingIndexEntry = {
+    ...editableAutoplay,
+    sources: [editableAutoplay.sources[0]!, { policyId: "t3", policyName: "Templates C", value: "Disabled", deployed: true }],
+  };
+  const { container, unmount } = await open({ entry: mixed });
+  assert.equal(card(container, "Templates C").querySelectorAll("input, textarea, [role=combobox]").length, 0);
+  assert.ok(card(container, "Templates A").querySelector('[role="combobox"][aria-label="Turn off Autoplay"]'));
+  await unmount();
+});
+
+test("an Administrative Templates setting the scan couldn't shape shows each profile's value and its Group Policy path, and offers an admin no way to change it", async () => {
   const autoplay: SettingIndexEntry = {
     key: "admx:7e0840a0-a002-45fd-b597-2a1db22ceccb::windows10",
     name: "Turn off Autoplay",

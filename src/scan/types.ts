@@ -36,6 +36,8 @@ export interface SettingSchema {
   max?: number;
   minLength?: number;
   maxLength?: number;
+  /** A sub-setting its parent can't do without (an Administrative Templates option marked required): set with the parent, and not removable. */
+  required?: boolean;
   /** What Intune pre-fills for a simple setting, when its definition names one. */
   defaultValue?: string | number;
   /** Graph's string format hint, e.g. "none", "email", "json", "xml". */

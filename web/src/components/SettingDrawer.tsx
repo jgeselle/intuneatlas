@@ -522,7 +522,10 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
   const checks = entry.checks ?? [];
   const schemas = entry.schemas;
   const canNote = allows(viewer, "note");
-  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry) && !isAdminTemplateSetting(entry);
+  // An Administrative Templates setting can be edited where the scan could give it a shape: every option it has is one the editor knows.
+  const canStage = allows(viewer, "stage") && !isCustomOmaSetting(entry) && (!isAdminTemplateSetting(entry) || Boolean(entry.schemas));
+  // Such a setting is Enabled or Disabled and nothing else, so a profile's value the scan couldn't shape is never offered as a text field.
+  const draftOf = (source: SettingIndexSource) => (isAdminTemplateSetting(entry) ? (source.structured ?? null) : initialDraft(source));
   const canRevert = (change: Change) => allows(viewer, "revertChange", change.stagedBy);
 
   const setDraft = (n: number, value: SettingValueNode | null) => setDrafts((d) => d.map((v, i) => (i === n ? value : v)));
@@ -542,7 +545,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
     entry.sources.map((source, n) => {
       const change = changeFor(source, n);
       // A staged removal has no value of its own: the editor keeps the tenant's, ready for when it is reverted.
-      return change && !isRemoval(change) ? stagedDraft(change) : initialDraft(source);
+      return change && !isRemoval(change) ? stagedDraft(change) : draftOf(source);
     }),
   );
 
@@ -591,7 +594,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
                   canRevert={change ? canRevert(change) : false}
                   draft={drafts[n]}
                   setDraft={(value) => setDraft(n, value)}
-                  onReset={() => setDraft(n, change && !isRemoval(change) ? stagedDraft(change) : initialDraft(source))}
+                  onReset={() => setDraft(n, change && !isRemoval(change) ? stagedDraft(change) : draftOf(source))}
                   // Where the setting can go back to "not configured": a policy's own setting with structure — not
                   // the tenant-wide settings, which aren't in a policy, nor the actions every compliance policy must have.
                   onStageRemoval={
@@ -620,7 +623,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
                   }}
                   onRevert={(c) => {
                     // Back to what the tenant has — otherwise the card would sit there offering the reverted value as a fresh edit.
-                    setDraft(n, initialDraft(source));
+                    setDraft(n, draftOf(source));
                     onRevert(c);
                   }}
                 />

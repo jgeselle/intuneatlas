@@ -10,6 +10,7 @@ import { fetchComplianceScripts, fetchNotificationTemplates } from "../scan/comp
 import { COMPLIANCE_ENUMS, COMPLIANCE_TYPES } from "../scan/complianceSchema.generated.js";
 import { actionsToWrite, readActions, writeActions } from "./actions.js";
 import { graphWrite, refuseIfOutsideRole } from "./graphWrite.js";
+import { isAdminTemplateDefinition, pushAdminTemplateSetting } from "./adminTemplates.js";
 import { pushLegacySetting } from "./legacy.js";
 import { scriptToWrite } from "./script.js";
 import { fetchTemplateSlots, slotsOfInstance, withTemplateReferences, type TemplateSlot } from "./templates.js";
@@ -49,6 +50,9 @@ export { PushRefused } from "./values.js";
  *
  * A compliance policy's actions for noncompliance are written as the
  * whole list, through their own route — see actions.ts.
+ *
+ * An Administrative Templates profile's setting is written by a call of
+ * its own; see adminTemplates.ts.
  *
  * A legacy device configuration profile is written where the tool reads
  * it at all — a few Device Restrictions switches; see legacy.ts.
@@ -117,6 +121,8 @@ const notFound = (what: string) => (error: unknown) => {
 };
 
 export async function pushToExistingPolicy(token: string, change: ExistingPolicyPush): Promise<void> {
+  // An Administrative Templates profile's setting is none of the kinds below: it lives in a collection, and a write, of its own.
+  if (isAdminTemplateDefinition(change.definitionId)) return pushAdminTemplateSetting(token, change);
   const target = targetOf(change.definitionId);
   if (target === "tenant") {
     if (change.remove) throw new PushRefused("A tenant-wide compliance setting can't be removed, only changed.");
@@ -275,6 +281,9 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
   // Left out, Intune gives the policy the Default tag — and refuses it from someone whose role works within other tags (see scopeTags.ts).
   const scopeTags = policy.scopeTagIds?.length ? { roleScopeTagIds: policy.scopeTagIds } : {};
   if (policy.settings.length === 0) throw new PushRefused("There is nothing staged for this policy.");
+  if (policy.settings.some((setting) => isAdminTemplateDefinition(setting.definitionId))) {
+    throw new PushRefused("An Administrative Templates profile can't be created from here, only its settings changed. Create the profile in Intune.");
+  }
   const targets = new Set(policy.settings.map((setting) => targetOf(setting.definitionId)));
   if (targets.size > 1) throw new PushRefused(`"${policy.name}" mixes configuration and compliance settings. A policy in Intune is one or the other — stage them under different names.`);
   const [target] = targets;
