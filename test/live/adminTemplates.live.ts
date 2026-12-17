@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { GRAPH_BETA_BASE, type SeedClient } from "../../scripts/seed-tenant/client.js";
 import { seedAdminTemplates, type SeededAdminTemplates } from "../../scripts/seed-tenant/scenarios/adminTemplates.js";
+import { pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
 import { summarizeSources } from "../../src/scan/index.js";
 import type { ScanReport } from "../../src/scan/report.js";
-import { remove, scanUntil, writeClient } from "./tenant.js";
+import type { SettingValueNode } from "../../src/scan/types.js";
+import { remove, scanUntil, writeClient, writeToken } from "./tenant.js";
 
 // Real Administrative Templates profiles: that the read-only app is handed their settings and options
 // in the shape the scan expects, and that two profiles disagreeing are a conflict.
@@ -72,4 +74,74 @@ test("live admin templates: the profiles are counted as read, not among what the
   for (const id of seeded.profileIds) assert.equal(report.policies?.[id]?.kind, "adminTemplate");
   assert.equal(report.notScanned?.administrativeTemplates, undefined);
   assert.equal(report.unreadable?.includes("adminTemplate") ?? false, false);
+});
+
+// ── Push: the tests below run in order, each on the tenant as the one before left it ──
+
+type Definition = keyof SeededAdminTemplates["definitions"];
+const keyOf = (definition: Definition) => `admx:${seeded.definitions[definition]}`;
+const inProfile = (r: ScanReport, definition: Definition, profile: number) => r.settings.find((s) => s.key === `${keyOf(definition)}::windows10`)?.sources.find((s) => s.policyId === seeded.profileIds[profile]);
+const A = 0;
+const B = 1;
+
+test("live admin templates push: the scan gives a setting the editor's shape, with the choices and ranges Graph describes", () => {
+  const { entry, sources } = rowOf("autoplay");
+  const dropdown = Object.values(entry.schemas ?? {}).find((schema) => schema.name === "Turn off Autoplay on");
+  assert.deepEqual(dropdown?.options?.map((option) => option.label), ["CD-ROM and removable media drives", "All drives"]);
+  assert.equal(dropdown?.required, true);
+  assert.equal(sources.every((source) => source.structured?.kind === "choice"), true);
+
+  const seconds = Object.values(rowOf("screenSaver").entry.schemas ?? {}).find((schema) => schema.name === "Seconds");
+  assert.deepEqual([seconds?.valueType, seconds?.min, seconds?.max], ["integer", 0, 599940]);
+});
+
+test("live admin templates push: a drop-down choice is changed in one profile, and the conflict with the other is gone", async () => {
+  const token = await writeToken();
+  const { entry } = rowOf("autoplay");
+  const from = inProfile(report, "autoplay", B)!;
+  const to = inProfile(report, "autoplay", A)!;
+  assert.notEqual(from.value, to.value);
+
+  await pushToExistingPolicy(token, { policyId: seeded.profileIds[B]!, definitionId: keyOf("autoplay"), node: to.structured!, schemas: entry.schemas, from: from.value });
+
+  report = await scanUntil((r) => (inProfile(r, "autoplay", B)?.value === to.value ? undefined : `profile B still shows "${inProfile(r, "autoplay", B)?.value}"`));
+  assert.equal(summarizeSources(rowOf("autoplay").sources, report.groups).conflict, false);
+  // The rest of the profile is as it was, and it is still assigned.
+  assert.equal(inProfile(report, "autorun", B)!.value, "Disabled");
+  assert.equal(inProfile(report, "autoplay", B)!.deployed, true);
+
+  // Staged while it was still CD-ROM: refused, and nothing written.
+  await assert.rejects(pushToExistingPolicy(token, { policyId: seeded.profileIds[B]!, definitionId: keyOf("autoplay"), node: from.structured!, schemas: entry.schemas, from: from.value }), (err: unknown) => err instanceof PushRefused && /no longer what it was/.test(err.message));
+});
+
+test("live admin templates push: a setting is disabled, then enabled again with a number", async () => {
+  const token = await writeToken();
+  const { entry } = rowOf("screenSaver");
+  const change = { policyId: seeded.profileIds[A]!, definitionId: keyOf("screenSaver"), schemas: entry.schemas };
+  const was = inProfile(report, "screenSaver", A)!;
+  const root = entry.schemas![keyOf("screenSaver")]!;
+  const disabled: SettingValueNode = { kind: "choice", definitionId: root.definitionId, name: root.name, optionId: root.options![1]!.id, label: "Disabled" };
+
+  await pushToExistingPolicy(token, { ...change, node: disabled, from: was.value });
+  report = await scanUntil((r) => (inProfile(r, "screenSaver", A)?.value === "Disabled" ? undefined : "still enabled"));
+
+  const seconds = (was.structured as { children: SettingValueNode[] }).children[0]!;
+  const enabled = { ...was.structured!, children: [{ ...seconds, value: 300 }] } as SettingValueNode;
+  await pushToExistingPolicy(token, { ...change, node: enabled, from: "Disabled" });
+  report = await scanUntil((r) => (inProfile(r, "screenSaver", A)?.value === "Enabled\nSeconds: 300" ? undefined : `shows "${inProfile(r, "screenSaver", A)?.value}"`));
+
+  // Outside the range Graph gives for it: refused here, before anything is sent.
+  await assert.rejects(pushToExistingPolicy(token, { ...change, node: { ...enabled, children: [{ ...seconds, value: 600000 }] } as SettingValueNode, from: "Enabled\nSeconds: 300" }), (err: unknown) => err instanceof PushRefused && /599940 or less/.test(err.message));
+  assert.equal(inProfile(report, "autoplay", A)!.value, "Enabled\nTurn off Autoplay on: All drives", "the profile's other settings are untouched");
+});
+
+test("live admin templates push: a setting is taken out of a profile, and the rest of the profile stays", async () => {
+  const token = await writeToken();
+  const { entry } = rowOf("autorun");
+  const was = inProfile(report, "autorun", B)!;
+  await pushToExistingPolicy(token, { policyId: seeded.profileIds[B]!, definitionId: keyOf("autorun"), node: was.structured!, schemas: entry.schemas, from: was.value, remove: true });
+
+  report = await scanUntil((r) => (inProfile(r, "autorun", B) ? "profile B still sets it" : undefined));
+  assert.ok(inProfile(report, "autorun", A), "profile A still sets it");
+  assert.equal(inProfile(report, "autoplay", B)!.value, "Enabled\nTurn off Autoplay on: All drives");
 });
