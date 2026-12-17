@@ -19,8 +19,9 @@ export function mapAssignmentTargets(assignments: GraphAssignment[] = []): Assig
     .filter(({ target }) => target["@odata.type"] !== SCOPE_TAG_TARGET)
     .map(({ target }) => {
       // Graph reports "no filter" as a null id or as type "none", depending on the resource.
-      const filtered =
-        Boolean(target.deviceAndAppManagementAssignmentFilterId) && target.deviceAndAppManagementAssignmentFilterType !== "none" ? { filtered: true } : {};
+      const id = target.deviceAndAppManagementAssignmentFilterId;
+      const mode = target.deviceAndAppManagementAssignmentFilterType;
+      const filtered = id && mode !== "none" ? { filtered: true, ...(mode === "include" || mode === "exclude" ? { filter: { id, mode } as const } : {}) } : {};
       switch (target["@odata.type"]) {
         case "#microsoft.graph.allDevicesAssignmentTarget":
           return { kind: "allDevices", ...filtered };

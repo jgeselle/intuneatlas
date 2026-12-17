@@ -98,6 +98,7 @@ function mergeGroups(previous: GroupDirectory | undefined, current: GroupDirecto
     available: current.available || previous.available,
     names: { ...previous.names, ...current.names },
     contains: { ...previous.contains, ...current.contains },
+    ...(previous.filters || current.filters ? { filters: { ...previous.filters, ...current.filters } } : {}),
   };
 }
 

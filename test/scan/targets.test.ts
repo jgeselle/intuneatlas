@@ -73,9 +73,9 @@ test("mapAssignmentTargets: notes an assignment filter, and doesn't mistake 'no 
     { target: { "@odata.type": "#microsoft.graph.exclusionGroupAssignmentTarget", groupId: "g3" } },
   ]);
   assert.deepEqual(targets, [
-    { kind: "group", groupId: "g1", excluded: false, filtered: true },
+    { kind: "group", groupId: "g1", excluded: false, filtered: true, filter: { id: "f1", mode: "include" } },
     { kind: "group", groupId: "g2", excluded: false },
-    { kind: "allDevices", filtered: true },
+    { kind: "allDevices", filtered: true, filter: { id: "f2", mode: "exclude" } },
     { kind: "group", groupId: "g3", excluded: true },
   ]);
 });

@@ -1,5 +1,5 @@
 import { graphGetAll } from "../graph.js";
-import type { GroupDirectory } from "./types.js";
+import type { AssignmentFilter, AssignmentTarget, GroupDirectory } from "./types.js";
 import { GraphError } from "../graphError.js";
 
 interface GraphGroup {
@@ -65,4 +65,33 @@ export async function fetchGroupDirectory(token: string, groupIds: string[]): Pr
     throw err;
   }
   return directory;
+}
+
+interface GraphFilter {
+  id: string;
+  displayName?: string | null;
+  rule?: string | null;
+}
+
+const GRAPH_BETA_BASE = "https://graph.microsoft.com/beta";
+
+/**
+ * Name and rule of the filters the given assignments use. Read with the
+ * permission the policies themselves need. A tenant that refuses anyway
+ * gets no filters rather than no scan: assignments then count as
+ * filtered, by something unknown.
+ */
+export async function fetchAssignmentFilters(token: string, targets: AssignmentTarget[]): Promise<Record<string, AssignmentFilter>> {
+  const used = new Set(targets.flatMap((t) => (t.filter ? [t.filter.id] : [])));
+  if (used.size === 0) return {};
+  let all: GraphFilter[];
+  try {
+    all = await graphGetAll<GraphFilter>(token, "/deviceManagement/assignmentFilters?$select=id,displayName,rule", GRAPH_BETA_BASE);
+  } catch (err) {
+    if ([401, 403, 404].includes(status(err))) return {};
+    throw err;
+  }
+  const filters: Record<string, AssignmentFilter> = {};
+  for (const f of all) if (used.has(f.id)) filters[f.id] = { name: f.displayName ?? "", rule: f.rule ?? "" };
+  return filters;
 }

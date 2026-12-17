@@ -81,14 +81,30 @@ export interface RawSetting {
 }
 
 /**
+ * An assignment narrowed by an Intune assignment filter: to the devices
+ * the filter's rule matches ("include") or to the ones it doesn't
+ * ("exclude").
+ */
+export interface TargetFilter {
+  id: string;
+  mode: "include" | "exclude";
+}
+
+/** An assignment filter as the scan read it. The rule is kept as written; see scan/filters.ts for what is made of it. */
+export interface AssignmentFilter {
+  name: string;
+  rule: string;
+}
+
+/**
  * Who a policy is assigned to, one entry per assignment. `filtered` marks
- * an assignment narrowed by an Intune assignment filter — noted so it can
- * be shown, but not evaluated: the filter's rule isn't read.
+ * an assignment narrowed by an assignment filter, and `filter` says which
+ * one and how. A scan stored before filters were read has only `filtered`.
  */
 export type AssignmentTarget =
-  | { kind: "allDevices"; filtered?: boolean }
-  | { kind: "allLicensedUsers"; filtered?: boolean }
-  | { kind: "group"; groupId: string; excluded: boolean; filtered?: boolean };
+  | { kind: "allDevices"; filtered?: boolean; filter?: TargetFilter }
+  | { kind: "allLicensedUsers"; filtered?: boolean; filter?: TargetFilter }
+  | { kind: "group"; groupId: string; excluded: boolean; filtered?: boolean; filter?: TargetFilter };
 
 /**
  * What the scan knows about the Entra groups policies are assigned to:
@@ -101,11 +117,16 @@ export type AssignmentTarget =
  * Deliberately not here: which devices or users are in a group. The
  * question this answers is "what does this group get", not "what does
  * this device get".
+ *
+ * `filters` rides along: the assignment filters those policies use, by
+ * id. They are the other half of who an assignment reaches, and go
+ * wherever the groups go. Absent on a scan stored before they were read.
  */
 export interface GroupDirectory {
   available: boolean;
   names: Record<string, string>;
   contains: Record<string, string[]>;
+  filters?: Record<string, AssignmentFilter>;
 }
 
 export interface RawPolicy {

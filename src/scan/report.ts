@@ -1,7 +1,7 @@
 import { applyBaselines, findUncoveredEntries, type BaselineDefinitions } from "../baselines/evaluate.js";
 import { loadCatalog, resolveBaselineDefinitions } from "./settingDefinitions.js";
 import { definitionIdsIn } from "./settingValue.js";
-import { fetchGroupDirectory } from "./groups.js";
+import { fetchAssignmentFilters, fetchGroupDirectory } from "./groups.js";
 import { groupIdsIn } from "./targets.js";
 import type { GroupDirectory } from "./types.js";
 import { normalizeState } from "./states.js";
@@ -111,10 +111,10 @@ export async function buildReport(token: string, flow: string, tenant: string, b
   // to land in the same bucket to be conflict-checked against each other.
   // Group names and nesting, for the groups any of those policies name. Optional: without
   // a group permission (Group.ReadBasic.All is enough) this comes back unavailable and everything works on group ids alone.
-  const groups = await fetchGroupDirectory(token, [
-    ...[...policies, ...legacyPolicies].flatMap((p) => groupIdsIn(p.assignments)),
-    ...[...compliancePolicies, ...enrollmentConfigurations].flatMap((p) => groupIdsIn(p.targets ?? [])),
-  ]);
+  const assigned = [...[...policies, ...legacyPolicies].flatMap((p) => p.assignments), ...[...compliancePolicies, ...enrollmentConfigurations].flatMap((p) => p.targets ?? [])];
+  const [groups, filters] = await Promise.all([fetchGroupDirectory(token, groupIdsIn(assigned)), fetchAssignmentFilters(token, assigned)]);
+  // The filters those assignments use, so two policies a filter keeps apart aren't taken for a conflict.
+  if (Object.keys(filters).length > 0) groups.filters = filters;
   // Compliance settings are indexed on their own — they can't collide with configuration settings,
   // and differing values among them aren't conflicts — then listed with the rest.
   const settingIndex = [...buildSettingIndex([...policies, ...legacyPolicies], groups), ...buildSettingIndex(compliance.settings, groups, { conflicts: false })];

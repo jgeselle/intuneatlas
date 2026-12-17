@@ -1,3 +1,4 @@
+import { keptApart } from "./filters.js";
 import type { AssignmentTarget, GroupDirectory } from "./types.js";
 
 /**
@@ -15,6 +16,10 @@ import type { AssignmentTarget, GroupDirectory } from "./types.js";
  * What this cannot see: a device that happens to be a member of two
  * unrelated groups. Deciding that needs every group's membership, which
  * the scan deliberately doesn't read.
+ *
+ * Assignment filters narrow an assignment to some of a group's devices.
+ * That never changes whether a group is reached, but two assignments
+ * whose filters no device can pass together don't meet (see filters.ts).
  */
 
 /** `group` itself plus every group that contains it. */
@@ -55,6 +60,25 @@ export function appliesToGroup(targets: AssignmentTarget[], group: string, group
  * the other excludes.
  */
 export function canOverlap(a: AssignmentTarget[], b: AssignmentTarget[], groups?: GroupDirectory): boolean {
+  const filtered = (targets: AssignmentTarget[]) => targets.some((t) => t.filter && !isExclusion(t));
+  if (!filtered(a) || !filtered(b)) return canShareGroup(a, b, groups);
+  // Assignment by assignment: a pair whose filters no device passes together is no meeting place,
+  // and every other pair is judged by its groups, with each policy's exclusions still in force.
+  const exclusionsA = a.filter(isExclusion);
+  const exclusionsB = b.filter(isExclusion);
+  for (const ta of a) {
+    if (isExclusion(ta)) continue;
+    for (const tb of b) {
+      if (isExclusion(tb) || keptApart(ta, tb, groups?.filters)) continue;
+      if (canShareGroup([ta, ...exclusionsA], [tb, ...exclusionsB], groups)) return true;
+    }
+  }
+  return false;
+}
+
+const isExclusion = (t: AssignmentTarget) => t.kind === "group" && t.excluded;
+
+function canShareGroup(a: AssignmentTarget[], b: AssignmentTarget[], groups?: GroupDirectory): boolean {
   const ra = reach(a);
   const rb = reach(b);
   // Every group either policy names is a place they could meet; so is "everyone", if both go there.
