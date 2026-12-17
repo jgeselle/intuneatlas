@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { GRAPH_BETA_BASE, type SeedClient } from "../../scripts/seed-tenant/client.js";
+import { assignDeviceConfiguration, assignPolicy, createConfigurationPolicy, createDeviceConfiguration, createTestGroup, type CreatedGroup } from "../../scripts/seed-tenant/objects.js";
+import { choiceSettingInstance, findFirstSimpleOrChoice } from "../../scripts/seed-tenant/settingsCatalog.js";
+import { pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
+import { summarizeSources } from "../../src/scan/index.js";
+import type { ScanReport } from "../../src/scan/report.js";
+import { remove, scanUntil, writeClient, writeToken } from "./tenant.js";
+
+// Profiles from before the Settings Catalog: a Device restrictions profile read under the catalog's own
+// setting, so it can conflict with a catalog policy; a custom OMA-URI profile read row by row; a profile of
+// a type the scan doesn't read, counted. And the one thing push does to a legacy profile.
+
+const OMA_PATH = "./Device/Vendor/MSFT/Policy/Config/Update/ActiveHoursStart";
+let client: SeedClient;
+let report: ScanReport;
+let group: CreatedGroup | undefined;
+let cameraId = "";
+const made: { restrictions?: string; custom?: string; other?: string; catalog?: string } = {};
+
+const cameraRow = (r: ScanReport) => r.settings.find((s) => s.definitionId === cameraId || s.key.startsWith(cameraId + "::"));
+const ours = (r: ScanReport) => (cameraRow(r)?.sources ?? []).filter((s) => s.policyId === made.restrictions || s.policyId === made.catalog);
+
+before(async () => {
+  client = await writeClient();
+  const camera = await findFirstSimpleOrChoice(client, "Allow Camera", "windows10", "mdm");
+  const allowed = camera.options?.find((o) => o.displayName.startsWith("Allowed"));
+  assert.ok(allowed, "Allow Camera has an Allowed option");
+  cameraId = camera.id;
+
+  group = await createTestGroup(client, "legacy live target");
+  const target = [{ kind: "group" as const, groupId: group.id }];
+  made.restrictions = (await createDeviceConfiguration(client, { name: "legacy live restrictions", odataType: "#microsoft.graph.windows10GeneralConfiguration", properties: { cameraBlocked: true } })).id;
+  made.custom = (
+    await createDeviceConfiguration(client, {
+      name: "legacy live custom",
+      odataType: "#microsoft.graph.windows10CustomConfiguration",
+      properties: { omaSettings: [{ "@odata.type": "#microsoft.graph.omaSettingInteger", displayName: "Active hours start", omaUri: OMA_PATH, value: 8 }] },
+    })
+  ).id;
+  made.other = (await createDeviceConfiguration(client, { name: "legacy live other type", odataType: "#microsoft.graph.windows10EndpointProtectionConfiguration", properties: { firewallBlockStatefulFTP: true } })).id;
+  made.catalog = (await createConfigurationPolicy(client, { name: "legacy live catalog", platforms: "windows10", settings: [choiceSettingInstance(camera.id, allowed.itemId)] })).id;
+  for (const id of [made.restrictions, made.custom]) await assignDeviceConfiguration(client, id, target);
+  await assignPolicy(client, made.catalog, target);
+
+  report = await scanUntil((r) => {
+    if (ours(r).filter((s) => s.deployed).length < 2) return "the Device restrictions profile and the catalog policy aren't both in the scan, assigned";
+    return r.settings.some((s) => s.sources.some((source) => source.policyId === made.custom && source.deployed)) ? undefined : "the custom profile isn't in the scan, assigned";
+  });
+});
+
+after(async () => {
+  if (!client) return;
+  await remove(client, [
+    ...[made.restrictions, made.custom, made.other].filter(Boolean).map((id) => ({ path: `/deviceManagement/deviceConfigurations/${id}` })),
+    ...(made.catalog ? [{ path: `/deviceManagement/configurationPolicies/${made.catalog}`, base: GRAPH_BETA_BASE }] : []),
+    ...(group ? [{ path: `/groups/${group.id}` }] : []),
+  ]);
+});
+
+test("live legacy: a Device restrictions profile's blocked camera is the catalog's own setting, and conflicts with a catalog policy allowing it", () => {
+  const legacy = ours(report).find((s) => s.policyId === made.restrictions)!;
+  const catalog = ours(report).find((s) => s.policyId === made.catalog)!;
+  assert.match(legacy.value, /^Not allowed/);
+  assert.match(catalog.value, /^Allowed/);
+  assert.equal(legacy.structured?.kind, "choice", "in the shape the catalog policy's value has");
+  assert.equal(summarizeSources(ours(report), report.groups).conflict, true);
+  assert.equal(report.policies?.[made.restrictions!]?.kind, "legacy");
+});
+
+test("live legacy: a custom profile's row is a setting by its OMA-URI, with its value", () => {
+  const row = report.settings.find((s) => s.sources.some((source) => source.policyId === made.custom));
+  assert.ok(row);
+  assert.equal(row.key, `omauri:${OMA_PATH.toLowerCase()}::windows10`);
+  assert.deepEqual([row.name, row.cspPath, row.category], ["Active hours start", OMA_PATH, "Custom OMA-URI"]);
+  assert.equal(row.sources.find((s) => s.policyId === made.custom)!.value, "8");
+});
+
+test("live legacy: a profile of a type the scan doesn't read is counted, and is in no setting", () => {
+  assert.ok((report.notScanned?.otherProfiles ?? 0) >= 1);
+  assert.equal(report.settings.some((s) => s.sources.some((source) => source.policyId === made.other)), false);
+});
+
+test("live legacy push: the switch can't be set to anything but blocked; removing it turns it off, and the conflict is gone", async () => {
+  const token = await writeToken();
+  const legacy = ours(report).find((s) => s.policyId === made.restrictions)!;
+  const catalog = ours(report).find((s) => s.policyId === made.catalog)!;
+  const change = { policyId: made.restrictions!, definitionId: cameraId, from: legacy.value, schemas: cameraRow(report)!.schemas };
+
+  await assert.rejects(pushToExistingPolicy(token, { ...change, node: catalog.structured! }), (err: unknown) => err instanceof PushRefused && /not configured/.test(err.message));
+
+  await pushToExistingPolicy(token, { ...change, node: legacy.structured!, remove: true });
+  const after = await scanUntil((r) => (ours(r).some((s) => s.policyId === made.restrictions) ? "the profile still blocks the camera" : undefined));
+  assert.deepEqual(ours(after).map((s) => s.policyId), [made.catalog]);
+  // Nothing else on the profile was touched: it is still there, still assigned.
+  const profile = await client.get<{ cameraBlocked: boolean; displayName: string }>(`/deviceManagement/deviceConfigurations/${made.restrictions}`);
+  assert.equal(profile.cameraBlocked, false);
+  assert.match(profile.displayName, /legacy live restrictions$/);
+});
