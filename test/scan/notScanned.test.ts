@@ -29,8 +29,11 @@ test("fetchLegacyDeviceConfigurations: says how many profiles are of a type it d
     if (u.includes("/deviceManagement/deviceConfigurations?")) {
       return json({
         value: [
-          { id: "a", displayName: "Office Wi-Fi", "@odata.type": "#microsoft.graph.windowsWifiConfiguration", assignments: [] },
-          { id: "b", displayName: "Root certificate", "@odata.type": "#microsoft.graph.windows81TrustedRootCertificate", assignments: [] },
+          // A custom profile of another platform holds a file, and a type newer than the app nothing it knows of.
+          { id: "a", displayName: "iOS custom", "@odata.type": "#microsoft.graph.iosCustomConfiguration", payloadName: "x", assignments: [] },
+          { id: "b", displayName: "Something new", "@odata.type": "#microsoft.graph.somethingNewerThanTheAppConfiguration", assignments: [] },
+          { id: "g", displayName: "Office Wi-Fi", "@odata.type": "#microsoft.graph.windowsWifiConfiguration", assignments: [] },
+          { id: "h", displayName: "Root certificate", "@odata.type": "#microsoft.graph.windows81TrustedRootCertificate", assignments: [] },
           { id: "c", displayName: "Restrictions", "@odata.type": "#microsoft.graph.windows10GeneralConfiguration", assignments: [] },
           // Types that are read, whether or not they set anything.
           { id: "d", displayName: "Endpoint protection", "@odata.type": "#microsoft.graph.windows10EndpointProtectionConfiguration", assignments: [] },

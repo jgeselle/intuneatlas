@@ -2,7 +2,7 @@ import { X509Certificate } from "node:crypto";
 import { graphGetAll } from "../graph.js";
 import { mapAssignmentTargets } from "./assignments.js";
 import { GRAPH_BETA_BASE } from "../config.js";
-import { profileSettingsOf, READ_PROFILE_TYPES, readProfileTypeOf } from "./profileSettings.js";
+import { profilePlatformOf, profileSettingsOf, readProfileTypeOf } from "./profileSettings.js";
 import { resolveSettingDefinition } from "./settingDefinitions.js";
 import type { RawPolicy, RawSetting } from "./types.js";
 
@@ -145,7 +145,7 @@ export async function fetchLegacyDeviceConfigurations(token: string, unread?: (c
     policies.push({
       id: config.id,
       name: config.displayName,
-      platform: READ_PROFILE_TYPES[readProfileTypeOf(config["@odata.type"])!]!.platform,
+      platform: profilePlatformOf(readProfileTypeOf(config["@odata.type"])!),
       assignments: mapAssignmentTargets(config.assignments),
       settings,
     });

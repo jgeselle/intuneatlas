@@ -1,4 +1,4 @@
-import { isComplianceDefinition } from "./complianceSettings.js";
+import { conflictsApplyTo } from "./conflictRules.js";
 import { summarizeSources } from "./index.js";
 import type { ScanReport } from "./report.js";
 import { appliesToGroup } from "./targets.js";
@@ -24,7 +24,7 @@ export function scopeToGroup<R extends ScanReport>(report: R, groupId: string): 
   const settings = real
     .map((entry) => {
       const sources = entry.sources.filter((source) => source.targets && appliesToGroup(source.targets, groupId, report.groups));
-      const summary = summarizeSources(sources, report.groups, { conflicts: !isComplianceDefinition(entry.definitionId) });
+      const summary = summarizeSources(sources, report.groups, { conflicts: conflictsApplyTo(entry) });
       return { ...entry, sources, ...summary, recs: [], checks: undefined };
     })
     .filter((entry) => entry.sources.length > 0);

@@ -1,5 +1,5 @@
 import type { ViewerIdentity } from "../auth/webSession.js";
-import { isComplianceDefinition } from "../scan/complianceSettings.js";
+import { conflictsApplyTo } from "../scan/conflictRules.js";
 import { summarizeSources } from "../scan/index.js";
 import type { GroupDirectory, SettingIndexEntry, SettingValueNode } from "../scan/types.js";
 import { getAllChanges, getChangeById, revertChange, type StagedChange } from "../storage/changes.js";
@@ -113,7 +113,7 @@ function withPushedValue<R extends PushableReport>(report: R, change: StagedChan
         const sources = node
           ? entry.sources.map((source) => (source.policyId === change.policyId ? { ...source, value: change.to, structured: node } : source))
           : entry.sources.filter((source) => source.policyId !== change.policyId);
-        return { ...entry, sources, ...summarizeSources(sources, report.groups, { conflicts: !isComplianceDefinition(entry.definitionId) }) };
+        return { ...entry, sources, ...summarizeSources(sources, report.groups, { conflicts: conflictsApplyTo(entry) }) };
       })
       // A setting no policy sets any more isn't in the list — until a baseline misses it.
       .filter((entry) => entry.sources.length > 0),

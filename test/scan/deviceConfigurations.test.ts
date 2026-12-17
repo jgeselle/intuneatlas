@@ -123,7 +123,7 @@ test("fetchLegacyDeviceConfigurations", async (t) => {
     assert.deepEqual(policies, []);
   });
 
-  await t.test("a profile of a type that isn't a list of settings (VPN, Wi-Fi, a certificate) is ignored entirely", async () => {
+  await t.test("a profile of a type Graph's metadata doesn't name is ignored entirely", async () => {
     global.fetch = withCatalog((async (url: string | URL) => {
       const u = String(url);
       if (u.includes("/deviceManagement/deviceConfigurations?")) {

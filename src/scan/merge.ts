@@ -2,6 +2,7 @@ import { GRAPH_BETA_BASE } from "../config.js";
 import { graphGet } from "../graph.js";
 import { TENANT_COMPLIANCE_POLICY_ID } from "./compliancePolicies.js";
 import { isComplianceDefinition } from "./complianceSettings.js";
+import { conflictsApplyTo } from "./conflictRules.js";
 import { summarizeSources } from "./index.js";
 import type { ScanReport } from "./report.js";
 import type { GroupDirectory, SettingIndexEntry } from "./types.js";
@@ -44,7 +45,7 @@ export function mergeScans(previous: ScanReport, current: ScanReport, gone: Read
     });
   }
   const merged = Array.from(settings.values())
-    .map((entry) => ({ ...entry, ...summarizeSources(entry.sources, groups, { conflicts: !isComplianceDefinition(entry.definitionId) }) }))
+    .map((entry) => ({ ...entry, ...summarizeSources(entry.sources, groups, { conflicts: conflictsApplyTo(entry) }) }))
     .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 
   const policies = { ...currentPolicies };

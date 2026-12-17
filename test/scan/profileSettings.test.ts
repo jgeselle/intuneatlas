@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { conflictsApplyTo } from "../../src/scan/conflictRules.js";
 import { fetchLegacyDeviceConfigurations } from "../../src/scan/deviceConfigurations.js";
+import { buildSettingIndex } from "../../src/scan/index.js";
 import { profileSettingsOf } from "../../src/scan/profileSettings.js";
 import { withCatalog } from "../catalog.js";
 
@@ -73,9 +75,44 @@ test("profile settings: an object is its fields, each a setting; a list of objec
   );
 });
 
-test("profile settings: a property newer than the generated table still shows; a type that isn't read gives nothing", () => {
+test("profile settings: a property newer than the generated table still shows; a custom profile and a type newer than the app give nothing", () => {
   assert.deepEqual(rows({ "@odata.type": `${T}windowsIdentityProtectionConfiguration`, pinMinimumLength: 6, somethingGraphAddedLater: "strict" }), { pinMinimumLength: "6", somethingGraphAddedLater: "strict" });
-  assert.deepEqual(profileSettingsOf({ "@odata.type": `${T}windowsWifiConfiguration`, ssid: "Office", connectAutomatically: true }), []);
+  assert.deepEqual(profileSettingsOf({ "@odata.type": `${T}iosCustomConfiguration`, payloadName: "Profile", payloadFileName: "profile.mobileconfig" }), []);
+  assert.deepEqual(profileSettingsOf({ "@odata.type": `${T}somethingNewerThanTheAppConfiguration`, enabled: true }), []);
+});
+
+test("profile settings: a Wi-Fi profile and a certificate are read too, under what Intune calls them, without their secrets or files", () => {
+  const wifi = profileSettingsOf({ "@odata.type": `${T}windowsWifiConfiguration`, ssid: "Office", connectAutomatically: true, wifiSecurityType: "wpa2Personal", preSharedKey: "correct horse battery staple" });
+  assert.deepEqual(
+    wifi.map((s) => [s.category, s.name, s.value]),
+    [
+      ["Wi-Fi", "Ssid", "Office"],
+      ["Wi-Fi", "Connect automatically", "Yes"],
+      ["Wi-Fi", "Wifi security type", "Wpa2 personal"],
+      // That a key is set, never the key.
+      ["Wi-Fi", "Pre shared key", "Hidden"],
+    ],
+  );
+  const certificate = profileSettingsOf({ "@odata.type": `${T}windows81TrustedRootCertificate`, trustedRootCertificate: "MIIC…base64…", certFileName: "root.cer", destinationStore: "computerCertStoreRoot" });
+  assert.deepEqual(certificate.map((s) => [s.category, s.name, s.value]), [["Trusted certificate", "Cert file name", "root.cer"]]);
+  assert.deepEqual(profileSettingsOf({ "@odata.type": `${T}iosVpnConfiguration`, connectionName: "HQ" }).map((s) => s.category), ["VPN"]);
+});
+
+test("profile settings: two Wi-Fi profiles for the same devices are two networks, not a conflict; two Endpoint protection profiles that disagree are one", () => {
+  const everyone = [{ kind: "allDevices" as const }];
+  const profile = (id: string, settings: ReturnType<typeof profileSettingsOf>) => ({ id, name: id, platform: "windows10", assignments: everyone, settings });
+  const index = buildSettingIndex([
+    profile("wifi-office", profileSettingsOf({ "@odata.type": `${T}windowsWifiConfiguration`, ssid: "Office" })),
+    profile("wifi-guest", profileSettingsOf({ "@odata.type": `${T}windowsWifiConfiguration`, ssid: "Guest" })),
+    profile("endpoint-a", profileSettingsOf({ "@odata.type": `${T}windows10EndpointProtectionConfiguration`, firewallIdleTimeoutForSecurityAssociationInSeconds: 300 })),
+    profile("endpoint-b", profileSettingsOf({ "@odata.type": `${T}windows10EndpointProtectionConfiguration`, firewallIdleTimeoutForSecurityAssociationInSeconds: 600 })),
+  ]);
+  const ssid = index.find((entry) => entry.name === "Ssid")!;
+  const timeout = index.find((entry) => entry.name.startsWith("Firewall idle timeout"))!;
+  assert.deepEqual([ssid.values, ssid.conflict], [["Office", "Guest"], false]);
+  assert.equal(timeout.conflict, true);
+  // The same answer wherever a list is narrowed or merged later, when the entry is all there is to go by.
+  assert.deepEqual([conflictsApplyTo(ssid), conflictsApplyTo(timeout)], [false, true]);
 });
 
 const realFetch = global.fetch;

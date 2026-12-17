@@ -1,6 +1,7 @@
 import { GRAPH_BETA_BASE } from "../config.js";
 import { graphGet, graphGetAll } from "../graph.js";
 import { TENANT_COMPLIANCE_POLICY_ID } from "./compliancePolicies.js";
+import { conflictsApplyTo } from "./conflictRules.js";
 import { summarizeSources } from "./index.js";
 import type { AssignmentTarget, GroupDirectory, SettingIndexEntry } from "./types.js";
 import { graphAnswered } from "../graphError.js";
@@ -88,8 +89,7 @@ export function restrictToPolicies<T extends Restrictable>(report: T, visible: V
     }
     removed = true;
     if (sources.length === 0) continue;
-    const compliance = (entry.definitionId ?? entry.key).startsWith("compliance.");
-    settings.push({ ...entry, sources, ...summarizeSources(sources, groups, { conflicts: !compliance }) });
+    settings.push({ ...entry, sources, ...summarizeSources(sources, groups, { conflicts: conflictsApplyTo(entry) }) });
   }
   const changes = report.changes
     ? Object.fromEntries(Object.entries(report.changes).filter(([, c]) => !c.policyId || visible.has(c.policyId)))

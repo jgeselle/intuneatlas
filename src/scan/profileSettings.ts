@@ -4,30 +4,36 @@ import type { RawSetting } from "./types.js";
 
 /**
  * The settings of a device configuration profile made from a template —
- * Device restrictions, Endpoint protection, an update ring — read the
- * way a typed compliance policy's are: each property that holds
- * something is a setting of its own, named from Graph's name for it.
+ * Device restrictions, Endpoint protection, an update ring, a Wi-Fi or
+ * VPN profile — read the way a typed compliance policy's are: each
+ * property that holds something is a setting of its own, named from
+ * Graph's name for it.
  *
  * They are their own rows. Nothing says such a property and a Settings
- * Catalog setting are the same thing, so two profiles of one type that
- * disagree are a conflict, and a profile and a Settings Catalog policy
- * setting the same thing are two rows. (The five switches in
+ * Catalog setting are the same thing, so a profile and a Settings Catalog
+ * policy setting the same thing are two rows. (The five switches in
  * deviceConfigurations.ts are the exception: matched by hand to their
  * Settings Catalog setting, and so not read here.) Read only, and not
  * held against a baseline.
  *
- * Only the types below. The rest of what Intune keeps as a device
- * configuration profile is not a list of settings one value of which
- * wins: two Wi-Fi, VPN, certificate or e-mail profiles for one device
- * are meant to sit side by side, and reading them the same way would
- * call every pair of them a conflict. Those stay counted as not read.
+ * Whether two profiles that differ are a conflict depends on the type.
+ * In the types listed in ONE_VALUE_WINS a device can have only one value
+ * for each setting, so two profiles for the same devices that disagree
+ * conflict. Every other type is read without that: two Wi-Fi, VPN,
+ * certificate or e-mail profiles for one device are meant to sit side by
+ * side, each a network or a certificate of its own, and for the rest
+ * (a kiosk, a shared PC) not flagging is the safe side to be wrong on.
+ *
+ * Custom profiles of any platform are not read here: they hold a file or
+ * rows of OMA-URI, not properties (Windows' are read in
+ * deviceConfigurations.ts).
  */
 export const PROFILE_PREFIX = "profile.";
 
 export const isProfileDefinition = (definitionId: string | undefined): boolean => Boolean(definitionId?.startsWith(PROFILE_PREFIX));
 
 /** Graph type -> the platform its settings are listed under, and what Intune calls the template. */
-export const READ_PROFILE_TYPES: Record<string, { platform: string; template: string }> = {
+const ONE_VALUE_WINS: Record<string, { platform: string; template: string }> = {
   windows10GeneralConfiguration: { platform: "windows10", template: "Device restrictions" },
   windows10EndpointProtectionConfiguration: { platform: "windows10", template: "Endpoint protection" },
   windowsUpdateForBusinessConfiguration: { platform: "windows10", template: "Update ring" },
@@ -41,11 +47,63 @@ export const READ_PROFILE_TYPES: Record<string, { platform: string; template: st
   androidDeviceOwnerGeneralDeviceConfiguration: { platform: "androidDeviceOwner", template: "Device restrictions" },
 };
 
-/** "#microsoft.graph.windows10EndpointProtectionConfiguration" -> "windows10EndpointProtectionConfiguration", for a type that is read. */
+/** Longest first: "windowsPhone81…" is not "windows…". The value is the platform as the rest of the app spells it. */
+const PLATFORM_BY_PREFIX: Array<[RegExp, string]> = [
+  [/^windowsPhone81/, "windowsPhone81"],
+  [/^windows81/, "windows81"],
+  [/^(windows|sharedPC|editionUpgrade)/, "windows10"],
+  [/^(ios|apple)/i, "iOS"],
+  [/^macOS/, "macOS"],
+  [/^androidDeviceOwner/, "androidDeviceOwner"],
+  [/^androidWorkProfile/, "androidWorkProfile"],
+  [/^androidForWork/, "androidForWork"],
+  [/^aosp/, "aosp"],
+  [/^android/, "android"],
+];
+
+/** What Intune calls the kinds of profile that come once per platform, by what the type's name holds. */
+const TEMPLATE_BY_NAME: Array<[RegExp, string]> = [
+  [/TrustedRootCertificate/, "Trusted certificate"],
+  [/ScepCertificate/, "SCEP certificate"],
+  [/ImportedPFX/i, "PKCS imported certificate"],
+  [/PkcsCertificate|Pkcs12/i, "PKCS certificate"],
+  [/WiFi|Wifi/, "Wi-Fi"],
+  [/WiredNetwork/, "Wired network"],
+  [/Vpn/i, "VPN"],
+  [/Eas|Email/, "Email"],
+  [/Kiosk/, "Kiosk"],
+];
+
+function describe(type: string): { platform: string; template: string } {
+  if (ONE_VALUE_WINS[type]) return ONE_VALUE_WINS[type];
+  const prefix = PLATFORM_BY_PREFIX.find(([pattern]) => pattern.test(type));
+  const rest = type.replace(prefix?.[0] ?? /^$/, "").replace(/(Device)?Configuration$/, "");
+  return { platform: prefix?.[1] ?? "unknown", template: TEMPLATE_BY_NAME.find(([pattern]) => pattern.test(type))?.[1] ?? humanize(rest || type) };
+}
+
+/** "#microsoft.graph.windowsWifiConfiguration" -> "windowsWifiConfiguration", for a type that is read. */
 export function readProfileTypeOf(odataType: unknown): string | undefined {
   const type = typeof odataType === "string" ? odataType.replace(/^#microsoft\.graph\./, "") : "";
-  return type in READ_PROFILE_TYPES ? type : undefined;
+  return type in PROFILE_TYPES && !/Custom/.test(type) ? type : undefined;
 }
+
+export const profilePlatformOf = (type: string): string => describe(type).platform;
+
+/**
+ * Whether differing values of this setting are a conflict. Takes a
+ * definition id or a settings list key ("profile.<type>.<property>…").
+ */
+export function isSideBySideProfileSetting(idOrKey: string | undefined): boolean {
+  if (!idOrKey?.startsWith(PROFILE_PREFIX)) return false;
+  return !(idOrKey.slice(PROFILE_PREFIX.length).split(".")[0]! in ONE_VALUE_WINS);
+}
+
+/**
+ * Properties whose value is a secret or an opaque blob: a Wi-Fi key, a
+ * product key, a Defender onboarding package. Graph hands some of them
+ * back; that such a property is set is shown, never what it holds.
+ */
+const SECRET = /preSharedKey|sharedSecret|secret|password$|passphrase|productKey|^license$|WorkspaceKey$|Blob$|ExitCode$/i;
 
 /** Everything on the Graph resource that describes the profile rather than configuring a device. */
 const NOT_SETTINGS = new Set([
@@ -90,6 +148,8 @@ function textOf(kind: ProfileFieldType, value: unknown): string | undefined {
   if (value === null || value === undefined || value === "" || value === false) return undefined;
   // Graph's way of sending a date nobody set (confirmed live, on an update ring's pause and rollback dates).
   if (typeof value === "string" && value.startsWith("0001-01-01T")) return undefined;
+  // A file (a certificate): that it is there, not what it is.
+  if (kind === "hidden") return undefined;
   if (has(kind, "entries")) {
     const count = Array.isArray(value) ? value.length : 1;
     return count === 0 ? undefined : count === 1 ? "1 entry" : `${count} entries`;
@@ -113,10 +173,11 @@ function textOf(kind: ProfileFieldType, value: unknown): string | undefined {
 export function profileSettingsOf(profile: Record<string, unknown>, skip: ReadonlySet<string> = new Set()): RawSetting[] {
   const type = readProfileTypeOf(profile["@odata.type"]);
   if (!type) return [];
-  const category = READ_PROFILE_TYPES[type]!.template;
+  const category = describe(type).template;
   const settings: RawSetting[] = [];
-  const add = (path: string, name: string, value: string | undefined) => {
-    if (value === undefined) return;
+  const add = (path: string, name: string, shown: string | undefined) => {
+    if (shown === undefined) return;
+    const value = SECRET.test(path.split(".").pop()!) ? "Hidden" : shown;
     // Where the value lives in Graph — the closest thing such a setting has to a CSP path.
     settings.push({ settingDefinitionId: `${PROFILE_PREFIX}${type}.${path}`, name, cspPath: `${type}/${path.replace(/\./g, "/")}`, category, value });
   };

@@ -1,4 +1,5 @@
 import { isDeployed } from "./assignments.js";
+import { isSideBySideProfileSetting } from "./profileSettings.js";
 import { canOverlap } from "./targets.js";
 import type { GroupDirectory, RawPolicy, SettingIndexEntry, SettingIndexSource, SettingIndexState, SettingSchema, SettingValueNode } from "./types.js";
 
@@ -74,7 +75,8 @@ export function buildSettingIndex(policies: RawPolicy[], groups?: GroupDirectory
 
   return Array.from(buckets.entries())
     .map(([key, bucket]) => {
-      const { values, conflict, state } = summarizeSources(bucket.sources, groups, options);
+      // Off for the whole list (compliance), or for this kind of setting (one of a Wi-Fi profile, see profileSettings.ts).
+      const { values, conflict, state } = summarizeSources(bucket.sources, groups, isSideBySideProfileSetting(key) ? { conflicts: false } : options);
 
       return {
         key,
