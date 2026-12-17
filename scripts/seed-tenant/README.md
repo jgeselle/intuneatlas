@@ -25,14 +25,19 @@ credential here.
 
 ## Environment variables
 
-Set these fresh each session — never write them to a file, never commit
-them:
+Set these in the shell, or in `.env.live` in the repo root: copy
+`.env.live.example`, fill it in, and keep it readable only by you
+(`chmod 600`). The file is gitignored and is not part of the container
+image's build context. Never commit these, and never put them anywhere
+else.
 
 | Variable | Meaning |
 |---|---|
 | `SEED_TENANT` | Test tenant id or domain to authenticate against |
 | `SEED_CLIENT_ID` | The write app registration's client id |
 | `SEED_CLIENT_SECRET` | That app's client secret |
+| `LIVE_READ_CLIENT_ID`, `LIVE_READ_CLIENT_SECRET` | The read-only app IntuneAtlas scans with — only for `npm run test:live` |
+| `SEED_CONFIRMED_TENANT_ID` | Only for `npm run test:live`, which has nobody to ask before writing: the id of the tenant it may write to, copied from what a first run reports |
 
 ## Usage
 

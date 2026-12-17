@@ -32,9 +32,28 @@ compound/nested settings.
   stays GET-only by design — there is no code path where the read-only
   product logic and write-capable test tooling can blur together.
 
-Both are supplied as environment variables each session, never written
-to a file or committed. See `scripts/seed-tenant/README.md` for the
-exact variables and setup.
+Both are supplied as environment variables: from the shell, or from
+`.env.live` in the repo root, which is gitignored and must never be
+committed. See `scripts/seed-tenant/README.md` for the exact variables
+and setup.
+
+### Live tests (`npm run test:live`)
+
+`test/live/*.live.ts` run the product's real scan against the test tenant
+and assert on the result. They are not part of `npm test` or CI: they
+need `.env.live`, write to a real tenant and take minutes. Each test
+creates the objects it needs through the seeder's scenarios, scans with
+the read-only credential, and deletes exactly what it created — the
+tenant's other test objects are left alone.
+
+Nobody is asked to confirm the tenant in an unattended run. Instead a
+run writes only when the tenant Graph reports is the one recorded as
+`SEED_CONFIRMED_TENANT_ID`; without it, the run stops before writing and
+prints the id it reached.
+
+A change to what the scan reads from Graph gets a live test, so the
+shape Graph really answers with is checked and not only the fixture
+written from its documentation.
 
 ### What to test for
 

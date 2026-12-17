@@ -13,6 +13,7 @@
   "scripts": {
     "build": "tsc && npm run build:ui",
     "build:ui": "cd web && npm install && npm run build",
+    "test:live": "tsx --test --test-concurrency=1 \"test/live/**/*.live.ts\"",
     "bump": "node scripts/version.mjs set",
     "bundle": "node scripts/bundle.mjs",
     "package": "node scripts/bundle.mjs && node scripts/build-sea.mjs",

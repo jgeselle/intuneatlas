@@ -1,0 +1,66 @@
+// What the live tests share: the test tenant's credentials, a client that
+// can write to it, and a scan of it made the way the product makes one.
+//
+// Live tests (`npm run test:live`, test/live/*.live.ts) are not part of
+// `npm test`: they need .env.live, write to a real tenant, and take
+// minutes. Each creates what it needs, tagged like everything the seeder
+// makes, and removes exactly that again — never the tenant's other test
+// objects.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createSeedClient, loadLiveEnv, type SeedClient } from "../../scripts/seed-tenant/client.js";
+import { createClientCredentialsAuth } from "../../src/auth/clientCredentials.js";
+import { buildReport, type ScanReport } from "../../src/scan/report.js";
+
+loadLiveEnv();
+// Nothing a scan caches or stores may land in the real ~/.intuneatlas.
+const home = mkdtempSync(join(tmpdir(), "intuneatlas-live-"));
+process.env.HOME = home;
+process.env.USERPROFILE = home;
+
+function env(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing ${name}. Live tests need .env.live in the repo root (see .env.live.example).`);
+  return value;
+}
+
+/** A client that writes to the test tenant — refused unless the tenant Graph reports is the one confirmed in .env.live. */
+export function writeClient(): Promise<SeedClient> {
+  return createSeedClient({ dryRun: false, confirm: "remembered" });
+}
+
+/** A scan of the test tenant with the read-only app, exactly as `intuneatlas scan` builds it. */
+export async function scan(): Promise<ScanReport> {
+  const tenant = env("SEED_TENANT");
+  const auth = createClientCredentialsAuth({ tenantId: tenant, clientId: env("LIVE_READ_CLIENT_ID"), clientSecret: env("LIVE_READ_CLIENT_SECRET") });
+  return buildReport(await auth.getToken(), "live-test", tenant);
+}
+
+/**
+ * Scans until `ready` says the report shows what was just written — Graph
+ * lists a new policy or assignment some seconds after accepting it — and
+ * fails with the last report's shortcomings if it never does.
+ */
+export async function scanUntil(ready: (report: ScanReport) => string | undefined, attempts = 8, waitMs = 15_000): Promise<ScanReport> {
+  let missing = "";
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    const report = await scan();
+    const problem = ready(report);
+    if (!problem) return report;
+    missing = problem;
+  }
+  throw new Error(`The tenant never showed what was written: ${missing}`);
+}
+
+/** Deletes, reporting what couldn't be deleted instead of hiding a failed test behind a failed cleanup. */
+export async function remove(client: SeedClient, paths: Array<{ path: string; base?: string }>): Promise<void> {
+  for (const { path, base } of paths) {
+    try {
+      await client.del(path, base);
+    } catch (err) {
+      console.error(`LEFT BEHIND in the test tenant: ${path}\n  ${err instanceof Error ? err.message.split("\n")[0] : err}`);
+    }
+  }
+}

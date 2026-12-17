@@ -6,7 +6,9 @@
 // is enforced by not being reachable from that import graph at all, not
 // just by the bundler happening not to find it.
 //
-// Required environment variables (never write these to a file):
+// Required environment variables — from the shell, or from .env.live in the
+// repo root (gitignored; .env.live.example lists the names), which
+// loadLiveEnv() reads:
 //   SEED_TENANT         tenant id or domain to authenticate against
 //   SEED_CLIENT_ID      a SEPARATE app registration from IntuneAtlas's own,
 //                        with write Application permissions
@@ -21,7 +23,10 @@
 // and dropped — it's just as easy to fat-finger as SEED_TENANT itself, so
 // it wouldn't catch the mistake it exists to catch. Showing you what
 // Graph actually resolved, in the moment, does.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
 import { createClientCredentialsAuth } from "../../src/auth/clientCredentials.js";
 
 export const GRAPH_V1_BASE = "https://graph.microsoft.com/v1.0";
@@ -49,10 +54,20 @@ interface ODataPage<T> {
   "@odata.nextLink"?: string;
 }
 
+/** Reads .env.live from the repo root into the environment, if it is there. What the shell already set wins. */
+export function loadLiveEnv(): void {
+  const file = join(dirname(fileURLToPath(import.meta.url)), "../../.env.live");
+  if (!existsSync(file)) return;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (match && match[2] && process.env[match[1]!] === undefined) process.env[match[1]!] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
+
 function requiredEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`Missing required environment variable ${name}. See scripts/seed-tenant/README.md.`);
+    throw new Error(`Missing ${name}. Set it in .env.live (see .env.live.example) or in the shell.`);
   }
   return value;
 }
@@ -65,7 +80,7 @@ function requiredEnv(name: string): string {
  * that's the tenant you meant before returning a client capable of
  * writing anything.
  */
-export async function createSeedClient(options: { dryRun: boolean }): Promise<SeedClient> {
+export async function createSeedClient(options: { dryRun: boolean; confirm?: "ask" | "remembered" }): Promise<SeedClient> {
   const tenant = requiredEnv("SEED_TENANT");
   const clientId = requiredEnv("SEED_CLIENT_ID");
   const clientSecret = requiredEnv("SEED_CLIENT_SECRET");
@@ -76,7 +91,18 @@ export async function createSeedClient(options: { dryRun: boolean }): Promise<Se
   const org = await resolveOrganization(token);
   console.log(`Connected tenant: id ${org.id}, domains: ${org.domains.join(", ") || "none"}`);
 
-  if (!options.dryRun) {
+  if (!options.dryRun && options.confirm === "remembered") {
+    // Nobody is there to ask (the live tests). The tenant was confirmed once, by copying the id
+    // Graph reported into .env.live; anything else Graph reports now is refused.
+    const confirmed = process.env.SEED_CONFIRMED_TENANT_ID;
+    if (confirmed !== org.id) {
+      throw new Error(
+        confirmed
+          ? `Connected to tenant ${org.id}, but SEED_CONFIRMED_TENANT_ID is ${confirmed}. Nothing was written.`
+          : `Nothing was written: this tenant hasn't been confirmed for unattended writes. If the tenant above is the test tenant, add SEED_CONFIRMED_TENANT_ID=${org.id} to .env.live.`,
+      );
+    }
+  } else if (!options.dryRun) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const answer = await rl.question('This will make real writes to the tenant above. Type "yes" to continue: ');
     rl.close();

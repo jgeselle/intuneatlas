@@ -4,7 +4,7 @@
 //   tsx scripts/seed-tenant/index.ts volume 50 --dry-run
 //   tsx scripts/seed-tenant/index.ts teardown
 // See scripts/seed-tenant/README.md for required environment variables.
-import { createSeedClient } from "./client.js";
+import { createSeedClient, loadLiveEnv } from "./client.js";
 import { seedBelowBaseline } from "./scenarios/belowBaseline.js";
 import { seedCompliance } from "./scenarios/compliance.js";
 import { seedConflict } from "./scenarios/conflict.js";
@@ -24,7 +24,7 @@ const [scenario, arg] = positional;
 
 const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedClient>>) => Promise<void>> = {
   conflict: (client) => seedConflict(client, arg),
-  filters: (client) => seedFilters(client),
+  filters: async (client) => void (await seedFilters(client)),
   groupSetting: (client) => seedGroupSetting(client, arg),
   belowBaseline: (client) => seedBelowBaseline(client, arg),
   volume: (client) => seedVolume(client, arg ? Number(arg) : undefined),
@@ -37,6 +37,7 @@ const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedCli
 };
 
 async function main() {
+  loadLiveEnv();
   if (!scenario || !SCENARIOS[scenario]) {
     console.error(`Usage: tsx scripts/seed-tenant/index.ts <${Object.keys(SCENARIOS).join("|")}> [arg] [--dry-run]`);
     process.exitCode = 1;

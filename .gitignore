@@ -2,6 +2,8 @@ node_modules/
 dist/
 build/
 .env
+# Credentials for the test tenant (scripts/seed-tenant, npm run test:live). Never commit.
+.env.live
 *.local
 
 # Personal working/progress notes — not project documentation, kept

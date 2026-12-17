@@ -8,12 +8,20 @@
 //
 // Each pair gets a setting of its own, so the pairs don't judge each other.
 import type { SeedClient } from "../client.js";
-import { assignPolicy, createAssignmentFilter, createConfigurationPolicy, createTestGroup, type CreatedFilter } from "../objects.js";
+import { assignPolicy, createAssignmentFilter, createConfigurationPolicy, createTestGroup, type CreatedFilter, type CreatedGroup } from "../objects.js";
 import { choiceSettingInstance, findFirstSimpleOrChoice, isChoice } from "../settingsCatalog.js";
 
 const KEYWORDS = ["Camera", "Bluetooth", "Cortana"];
 
-export async function seedFilters(client: SeedClient): Promise<void> {
+/** What the scenario created, so a caller can check a scan against it and remove exactly this again. */
+export interface SeededFilters {
+  group?: CreatedGroup;
+  filters: CreatedFilter[];
+  pairs: Array<{ label: string; definitionId: string; policyIds: string[]; conflict: boolean }>;
+}
+
+/** `created` is filled in as objects come into being, so it says what to remove even if a later step fails. */
+export async function seedFilters(client: SeedClient, created: SeededFilters = { filters: [], pairs: [] }): Promise<SeededFilters> {
   const definitions: Array<Awaited<ReturnType<typeof findFirstSimpleOrChoice>>> = [];
   for (const keyword of KEYWORDS) {
     const definition = await findFirstSimpleOrChoice(client, keyword, "windows10");
@@ -22,10 +30,15 @@ export async function seedFilters(client: SeedClient): Promise<void> {
     definitions.push(definition);
   }
 
-  const group = await createTestGroup(client, "filters target");
-  const dell = await createAssignmentFilter(client, "Dell devices", '(device.manufacturer -eq "Dell Inc.")');
-  const hp = await createAssignmentFilter(client, "HP devices", '(device.manufacturer -eq "HP")');
-  const corporate = await createAssignmentFilter(client, "Corporate devices", '(device.deviceOwnership -eq "Corporate")');
+  const group = (created.group = await createTestGroup(client, "filters target"));
+  const filter = async (label: string, rule: string) => {
+    const made = await createAssignmentFilter(client, label, rule);
+    created.filters.push(made);
+    return made;
+  };
+  const dell = await filter("Dell devices", '(device.manufacturer -eq "Dell Inc.")');
+  const hp = await filter("HP devices", '(device.manufacturer -eq "HP")');
+  const corporate = await filter("Corporate devices", '(device.deviceOwnership -eq "Corporate")');
 
   const pairs: Array<{ label: string; a: [CreatedFilter, "include" | "exclude"]; b: [CreatedFilter, "include" | "exclude"]; expect: string }> = [
     { label: "apart", a: [dell, "include"], b: [hp, "include"], expect: "no conflict" },
@@ -36,6 +49,8 @@ export async function seedFilters(client: SeedClient): Promise<void> {
   for (const [i, pair] of pairs.entries()) {
     const definition = definitions[i]!;
     const options = definition.options!;
+    const record = { label: pair.label, definitionId: definition.id, policyIds: [] as string[], conflict: pair.expect === "Conflict" };
+    created.pairs.push(record);
     for (const [side, [filter, mode]] of [pair.a, pair.b].entries()) {
       const option = options[side]!;
       const policy = await createConfigurationPolicy(client, {
@@ -43,8 +58,10 @@ export async function seedFilters(client: SeedClient): Promise<void> {
         platforms: "windows10",
         settings: [choiceSettingInstance(definition.id, option.itemId)],
       });
+      record.policyIds.push(policy.id);
       await assignPolicy(client, policy.id, [{ kind: "group", groupId: group.id, filter: { id: filter.id, mode } }]);
     }
     console.log(`filters: "${definition.displayName}" — ${pair.label}: expect ${pair.expect}.`);
   }
+  return created;
 }
