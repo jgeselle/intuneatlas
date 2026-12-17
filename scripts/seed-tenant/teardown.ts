@@ -29,6 +29,10 @@ export async function teardown(client: SeedClient): Promise<void> {
   }
   console.log(`teardown: deleted ${taggedPolicies.length} configuration ${taggedPolicies.length === 1 ? "policy" : "policies"}.`);
 
+  const adminTemplates = (await client.getAll<NamedObject>("/deviceManagement/groupPolicyConfigurations?$select=id,displayName", GRAPH_BETA_BASE)).filter(isTagged);
+  for (const profile of adminTemplates) await client.del(`/deviceManagement/groupPolicyConfigurations/${profile.id}`, GRAPH_BETA_BASE);
+  console.log(`teardown: deleted ${adminTemplates.length} Administrative Templates ${adminTemplates.length === 1 ? "profile" : "profiles"}.`);
+
   const legacyConfigs = await client.getAll<NamedObject>("/deviceManagement/deviceConfigurations?$select=id,displayName");
   const taggedLegacyConfigs = legacyConfigs.filter(isTagged);
   for (const config of taggedLegacyConfigs) {

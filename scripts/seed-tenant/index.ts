@@ -7,6 +7,7 @@
 import { createSeedClient, loadLiveEnv } from "./client.js";
 import { seedBelowBaseline } from "./scenarios/belowBaseline.js";
 import { seedCompliance } from "./scenarios/compliance.js";
+import { seedAdminTemplates } from "./scenarios/adminTemplates.js";
 import { seedConflict } from "./scenarios/conflict.js";
 import { seedFilters } from "./scenarios/filters.js";
 import { seedDependentChoice } from "./scenarios/dependentChoice.js";
@@ -24,6 +25,7 @@ const [scenario, arg] = positional;
 
 const SCENARIOS: Record<string, (client: Awaited<ReturnType<typeof createSeedClient>>) => Promise<void>> = {
   conflict: (client) => seedConflict(client, arg),
+  adminTemplates: async (client) => void (await seedAdminTemplates(client)),
   filters: async (client) => void (await seedFilters(client)),
   groupSetting: (client) => seedGroupSetting(client, arg),
   belowBaseline: (client) => seedBelowBaseline(client, arg),

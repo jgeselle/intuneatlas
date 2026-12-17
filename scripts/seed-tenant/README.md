@@ -63,6 +63,9 @@ same way as the first).
 
 ### Scenarios
 
+- `adminTemplates` — two Administrative Templates (ADMX) profiles for one
+  group: one setting enabled in both with different drop-down choices, one
+  enabled in one and disabled in the other, one with a number in one only.
 - `filters` — three pairs of policies for one group, each pair setting one
   setting differently and told apart only by assignment filters: Dell
   against HP and one filter included against the same filter excluded (no
