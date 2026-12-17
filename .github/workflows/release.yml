@@ -37,6 +37,13 @@ jobs:
             exit 1
           fi
 
+      # A release doesn't go out with a known high-severity advisory in what it ships.
+      # Only here and in the daily audit, not on every push: a new advisory isn't the fault of the change that meets it.
+      - name: No known vulnerability in what ships
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --omit=dev --audit-level=high --prefix web
+
   build:
     needs: check
     permissions:
