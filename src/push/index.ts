@@ -234,6 +234,36 @@ async function pushTenantSetting(token: string, change: ExistingPolicyPush): Pro
 }
 
 /**
+ * The technology a new policy is created with, from what its setting's
+ * definition lists. A definition lists every technology the setting can
+ * be delivered through ("mdm,configManager,microsoftSense"); a policy is
+ * created for one way of delivering it, and Graph refuses that whole list
+ * as a policy's own (NotSupported, confirmed live). "mdm" alone is
+ * accepted wherever the list has it — confirmed live for Windows and
+ * macOS — and is what this tool's policies are: assigned and delivered by
+ * Intune. A list without it (Android's "android", an Apple declarative
+ * setting's "appleRemoteManagement", "enrollment") is passed on as it is.
+ */
+export function policyTechnology(listed: string | undefined): string {
+  const technologies = (listed ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+  if (technologies.length === 0 || technologies.includes("mdm")) return "mdm";
+  return technologies.join(",");
+}
+
+/**
+ * The platform a new policy is created for. A definition can apply to
+ * several ("iOS,macOS"); a policy is for one, and the staged setting says
+ * which — the platform of the policy or baseline it was staged from. A
+ * definition naming one platform is taken at its word, as before.
+ */
+export function policyPlatform(listed: string | undefined, staged: string): string {
+  const platforms = (listed ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  if (platforms.length === 0) return staged;
+  if (platforms.length === 1) return platforms[0]!;
+  return platforms.find((p) => p.toLowerCase() === staged.toLowerCase()) ?? platforms[0]!;
+}
+
+/**
  * Creates a policy holding the given settings and returns its id. The
  * policy is not assigned to anyone. All settings must be of one kind and,
  * for typed compliance policies, one platform — a policy is one thing in
@@ -271,7 +301,7 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
   }
 
   // Settings Catalog format. Which platform and technology a policy is for comes from its settings' own
-  // definitions — the first one's stands for the policy.
+  // definitions — the first one's stands for the policy (see policyTechnology and policyPlatform).
   const catalog = target === "complianceCatalog" ? "complianceSettings" : "configurationSettings";
   const definition = await graphGet<{ applicability?: { platform?: string; technologies?: string } }>(
     token,
@@ -281,8 +311,8 @@ export async function pushNewPolicy(token: string, policy: { name: string; platf
   const created = await graphWrite<{ id: string }>(token, "POST", `/deviceManagement/${target === "complianceCatalog" ? "compliancePolicies" : "configurationPolicies"}`, {
     name: policy.name,
     description: "",
-    platforms: definition.applicability?.platform ?? policy.platform,
-    technologies: definition.applicability?.technologies ?? "mdm",
+    platforms: policyPlatform(definition.applicability?.platform, policy.platform),
+    technologies: policyTechnology(definition.applicability?.technologies),
     settings: policy.settings.map((setting) => ({
       "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
       settingInstance: instanceFromNode(setting.node, setting.schemas),

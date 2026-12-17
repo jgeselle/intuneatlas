@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pushNewPolicy, pushToExistingPolicy, PushRefused } from "../../src/push/index.js";
+import { pushNewPolicy, pushToExistingPolicy, PushRefused, policyPlatform, policyTechnology } from "../../src/push/index.js";
 import { complianceActionsSetting, complianceSettingsOf, tenantComplianceSettingsOf } from "../../src/scan/complianceSettings.js";
 import { withCatalog } from "../catalog.js";
 
@@ -173,6 +173,24 @@ test("push: a new Settings Catalog policy is created from its settings, for the 
   assert.deepEqual((body.settings as Array<{ settingInstance: { settingDefinitionId: string } }>).map((s) => s.settingInstance.settingDefinitionId), ["push_defer", "push_camera"]);
   // Nothing in what is sent assigns it to anyone.
   assert.equal("assignments" in body, false);
+});
+
+test("push: a new policy takes one technology and one platform from a definition that lists several", () => {
+  // What Graph's definitions carry, and what it accepts on a policy (confirmed live; the first is refused as it stands).
+  assert.equal(policyTechnology("mdm,configManager,microsoftSense"), "mdm");
+  assert.equal(policyTechnology("mdm,appleRemoteManagement"), "mdm");
+  assert.equal(policyTechnology("mdm"), "mdm");
+  assert.equal(policyTechnology(undefined), "mdm");
+  // Nothing to choose where Intune's own delivery isn't offered.
+  assert.equal(policyTechnology("android"), "android");
+  assert.equal(policyTechnology("linuxMdm"), "linuxMdm");
+  assert.equal(policyTechnology("appleRemoteManagement"), "appleRemoteManagement");
+
+  assert.equal(policyPlatform("windows10", "windows10"), "windows10");
+  assert.equal(policyPlatform("iOS,macOS", "macOS"), "macOS");
+  assert.equal(policyPlatform("iOS,macOS,visionOS", "ios"), "iOS");
+  assert.equal(policyPlatform("linux", "windows10"), "linux", "a definition for one platform is taken at its word");
+  assert.equal(policyPlatform(undefined, "windows10"), "windows10");
 });
 
 test("push: a new compliance policy is one type, with the action Intune requires of every compliance policy", async (t) => {
