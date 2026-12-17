@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderNode as serverRenderNode } from "../../src/scan/settingValue.js";
 import type { SettingSchema, SettingValueNode } from "../../src/scan/types.js";
-import { applyExpected, defaultNode, nodeFromText, normalizeNode, renderNode, validateNode } from "../../web/src/lib/settingValue.js";
+import { applyExpected, defaultNode, nodeFromPrevious, nodeFromText, normalizeNode, renderNode, validateNode } from "../../web/src/lib/settingValue.js";
 
 const simple = (definitionId: string, value: string | number | boolean): SettingValueNode => ({ kind: "simple", definitionId, name: definitionId, value });
 const choice = (definitionId: string, optionId: string, label: string, children?: SettingValueNode[]): SettingValueNode => ({
@@ -116,4 +116,25 @@ test("applyExpected brings a draft up to a baseline and keeps what the baseline 
   const mine: SettingValueNode = { kind: "groupCollection", definitionId: "gc", name: "gc", groups: [[simple("a", 1)], [simple("a", 2)]] };
   const theirs: SettingValueNode = { kind: "groupCollection", definitionId: "gc", name: "gc", groups: [[simple("b", 9)]] };
   assert.deepEqual(applyExpected(mine, theirs), { kind: "groupCollection", definitionId: "gc", name: "gc", groups: [[simple("a", 1), simple("b", 9)], [simple("a", 2)]] });
+});
+
+test("an earlier value is rebuilt from its text only where the text says all of it", () => {
+  const schemas = {
+    mode: { definitionId: "mode", name: "Mode", kind: "choice" as const, options: [{ id: "mode_0", label: "Off" }, { id: "mode_1", label: "On" }, { id: "mode_2", label: "Audit" }, { id: "mode_3", label: "Audit" }] },
+    days: { definitionId: "days", name: "Days", kind: "simple" as const, valueType: "integer" as const },
+    server: { definitionId: "server", name: "Server", kind: "simple" as const, valueType: "string" as const },
+  };
+  const choice = { kind: "choice" as const, definitionId: "mode", name: "Mode", optionId: "mode_1", label: "On" };
+  assert.deepEqual(nodeFromPrevious("Off", choice, schemas), { kind: "choice", definitionId: "mode", name: "Mode", optionId: "mode_0", label: "Off" });
+  // Not one of its options, two options that read alike, or a value that had sub-settings.
+  assert.equal(nodeFromPrevious("Blocked", choice, schemas), null);
+  assert.equal(nodeFromPrevious("Audit", choice, schemas), null);
+  assert.equal(nodeFromPrevious("On\nLevel: 3", choice, schemas), null);
+
+  assert.deepEqual(nodeFromPrevious("14", { kind: "simple", definitionId: "days", name: "Days", value: 7 }, schemas), { kind: "simple", definitionId: "days", name: "Days", value: 14 });
+  assert.equal(nodeFromPrevious("soon", { kind: "simple", definitionId: "days", name: "Days", value: 7 }, schemas), null);
+  assert.deepEqual(nodeFromPrevious("wsus.example", { kind: "simple", definitionId: "server", name: "Server", value: "x" }, schemas), { kind: "simple", definitionId: "server", name: "Server", value: "wsus.example" });
+  // A list, and a policy whose value has no shape here at all.
+  assert.equal(nodeFromPrevious("a", { kind: "simpleCollection", definitionId: "l", name: "L", items: ["b"] }, schemas), null);
+  assert.equal(nodeFromPrevious("Off", null, schemas), null);
 });

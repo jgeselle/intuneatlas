@@ -7,7 +7,7 @@ import { RevertButton, Chip, SeverityChip, Differences, RefPath, NotesSection, H
 import { STATE_STYLE } from "../lib/styles.js";
 import { platformLabel, refLabel, isComplianceSetting, isCustomOmaSetting, isAdminTemplateSetting, isProfilePropertySetting } from "../lib/format.js";
 import { rangeLabel } from "../lib/schema.js";
-import { renderNode, nodeFromText, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
+import { renderNode, nodeFromText, nodeFromPrevious, validateNode, normalizeNode, applyExpected } from "../lib/settingValue.js";
 import { ValueEditor } from "./ValueEditor.js";
 import { formatDate } from "../lib/reminders.js";
 import type { BaselineCheck, BaselineReleaseChange, Change, NoticedDefinitionChange, GroupDirectory, HistoryEntry, Note, Reminder, Session, SettingIndexEntry, SettingIndexSource, SettingSchema, SettingValueNode } from "../types.js";
@@ -549,6 +549,21 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
     }),
   );
 
+  const cardsRef = useRef<HTMLUListElement>(null);
+  // An earlier value from the history, back in its policy's card: only for a policy that still sets this, a value
+  // other than the one it has, and one that can be rebuilt from the text the history kept. Staged from the card.
+  const restoreFrom = (event: HistoryEntry): (() => void) | undefined => {
+    if (!canStage || (event.kind !== "changed" && event.kind !== "pushed") || event.from === undefined) return undefined;
+    const n = entry.sources.findIndex((source) => source.policyId === event.policyId);
+    if (n < 0 || entry.sources[n].value === event.from) return undefined;
+    const earlier = nodeFromPrevious(event.from, draftOf(entry.sources[n]), schemas);
+    if (!earlier) return undefined;
+    return () => {
+      setDraft(n, earlier);
+      cardsRef.current?.querySelectorAll(":scope > li")[n]?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    };
+  };
+
   // The policy cards a baseline's value can be filled into: the ones that reach devices and can be edited.
   const fillable = entry.sources
     .map((source, n) => ({ source, n }))
@@ -576,7 +591,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
             <Empty compact>No policy sets this</Empty>
           </div>
         ) : (
-          <ul className="mt-2 space-y-2">
+          <ul ref={cardsRef} className="mt-2 space-y-2">
             {entry.sources.map((source, n) => {
               const change = changeFor(source, n);
               return (
@@ -715,7 +730,7 @@ function SettingDrawer({ entry, releases = [], definitionChanges = [], notes, re
 
       <BaselineReleaseList changes={releases} />
       <DefinitionChangeList changes={definitionChanges} />
-      <HistoryList events={history} />
+      <HistoryList events={history} restore={restoreFrom} />
     </DrawerShell>
   );
 }

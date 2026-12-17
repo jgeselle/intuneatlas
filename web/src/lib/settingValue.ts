@@ -224,4 +224,26 @@ function applyExpected(draft: SettingValueNode | null, expected: SettingValueNod
   }
 }
 
-export { renderNode, defaultNode, nodeFromText, validateNode, normalizeNode, applyExpected };
+/**
+ * An earlier value of a policy, known only as the text the history kept,
+ * as a value the editor can hold — so it can be put back, looked at and
+ * staged like any other change. Only where the text says all of it: one
+ * of a choice's options by its label, or a single number or text. A value
+ * with sub-settings or several lines isn't rebuilt from its text; null.
+ */
+function nodeFromPrevious(text: string, current: SettingValueNode | null | undefined, schemas: Schemas): SettingValueNode | null {
+  if (!current || text.includes("\n")) return null;
+  const base = { definitionId: current.definitionId, name: current.name };
+  if (current.kind === "choice") {
+    const options = schemas?.[current.definitionId]?.options ?? [];
+    const matching = options.filter((option) => option.label === text);
+    // Two options that read the same can't be told apart by what was shown.
+    return matching.length === 1 ? { kind: "choice", ...base, optionId: matching[0].id, label: matching[0].label } : null;
+  }
+  if (current.kind !== "simple") return null;
+  const integer = schemas?.[current.definitionId]?.valueType === "integer" || typeof current.value === "number";
+  if (integer) return /^-?\d+$/.test(text.trim()) ? { kind: "simple", ...base, value: Number(text) } : null;
+  return { kind: "simple", ...base, value: text };
+}
+
+export { renderNode, defaultNode, nodeFromText, nodeFromPrevious, validateNode, normalizeNode, applyExpected };

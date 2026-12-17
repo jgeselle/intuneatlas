@@ -375,11 +375,13 @@ const HISTORY_TEXT: Partial<Record<HistoryEntry["kind"], string>> = {
  * scan saw: a policy began or stopped setting it, changed its value, or
  * gained or lost its assignment — dated by the scan that showed it. A
  * change pushed from the change log is the other kind, recorded when it
- * was pushed, with who did it and the reason given. `events` is undefined
+ * was pushed, with who did it and the reason given. `restore` says, for
+ * an entry whose earlier value can be put back, what doing so does; the
+ * entry then offers it. `events` is undefined
  * while loading or where history isn't available — then there is no
  * section at all.
  */
-function HistoryList({ events }: { events: HistoryEntry[] | undefined }) {
+function HistoryList({ events, restore }: { events: HistoryEntry[] | undefined; restore?: (event: HistoryEntry) => (() => void) | undefined }) {
   if (!events) return null;
   return (
     <section>
@@ -430,6 +432,16 @@ function HistoryList({ events }: { events: HistoryEntry[] | undefined }) {
                     </span>
                   )}
                 </p>
+              )}
+              {restore?.(event) && (
+                // Puts the earlier value into that policy's card above, to be staged from there like any change.
+                <button
+                  type="button"
+                  onClick={restore(event)}
+                  className="mt-2 text-xs font-medium text-teal-700 hover:underline focus:outline-none focus-visible:underline"
+                >
+                  Set back to {String(event.from).length > 40 ? "the earlier value" : "“" + String(event.from) + "”"}
+                </button>
               )}
             </li>
           ))}

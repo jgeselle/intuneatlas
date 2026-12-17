@@ -84,9 +84,9 @@ interface Asked {
   reverted: Change[];
 }
 
-/** The panel, with nothing answering its history request, and a record of what it asked for. */
-async function open(options: { viewer?: Session | null; changes?: Change[]; entry?: SettingIndexEntry; groups?: Report["groups"] } = {}) {
-  globalThis.fetch = (async () => new Response(JSON.stringify({ events: [] }), { headers: { "Content-Type": "application/json" } })) as typeof fetch;
+/** The panel, with `history` (or nothing) answering its history request, and a record of what it asked for. */
+async function open(options: { viewer?: Session | null; changes?: Change[]; entry?: SettingIndexEntry; groups?: Report["groups"]; history?: object[] } = {}) {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ events: options.history ?? [] }), { headers: { "Content-Type": "application/json" } })) as typeof fetch;
   const asked: Asked = { staged: [], stagedNew: [], reverted: [] };
   const nothing = () => {};
   const panel = await mount(
@@ -434,6 +434,32 @@ test("in a setting with editable profiles, a profile whose value the scan couldn
   assert.equal(card(container, "Templates C").querySelectorAll("input, textarea, [role=combobox]").length, 0);
   assert.ok(card(container, "Templates A").querySelector('[role="combobox"][aria-label="Turn off Autoplay"]'));
   await unmount();
+});
+
+test("an earlier value in a setting's history can be put back into its policy's card, and is staged from there", async () => {
+  const seen = (id: number, policyId: string, from: string, to: string) => ({ id, at: "2026-12-10T08:00:00Z", since: "2026-12-09T08:00:00Z", kind: "changed", policyId, policyName: policyId, from, to });
+  const history = [
+    seen(1, "p1", "Off", "On\nLevel: 3"),
+    // Sub-settings and all: not something its text rebuilds.
+    seen(2, "p2", "On\nLevel: 5", "On\nLevel: 3"),
+    // A policy that no longer sets this.
+    seen(3, "gone", "Off", "On"),
+  ];
+  const { container, asked, unmount } = await open({ history });
+  await settle();
+  assert.equal(buttons(container, "Set back to “Off”").length, 1, "offered once: for the policy that still sets it, with a value its text says all of");
+
+  await click(button(container, "Set back to “Off”"));
+  const workstations = card(container, "Workstations");
+  await click(button(workstations, "Stage change"));
+  assert.deepEqual(asked.staged.map((s) => [s.policyId, s.input.to, s.input.toStructured]), [["p1", "Off", { kind: "choice", definitionId: "mode", name: "Mode", optionId: "mode_0", label: "Off" }]]);
+  await unmount();
+
+  // Nobody signed in: nothing to stage with, nothing offered.
+  const viewing = await open({ history, viewer: null });
+  await settle();
+  assert.equal(buttons(viewing.container, "Set back to “Off”").length, 0);
+  await viewing.unmount();
 });
 
 test("a setting of an Endpoint protection profile shows each profile's value and where it is in Graph, and offers an admin no way to change it", async () => {
