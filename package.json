@@ -24,10 +24,10 @@
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",
-    "@azure/msal-node": "^7.2.4",
-    "@azure/msal-node-extensions": "^5.6.4",
+    "@azure/msal-node": "^7.2.5",
+    "@azure/msal-node-extensions": "^5.6.5",
     "commander": "^15.1.0",
-    "js-yaml": "^5.6.0",
+    "js-yaml": "^5.6.2",
     "open": "^11.0.4"
   },
   "devDependencies": {
@@ -36,6 +36,6 @@
     "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
